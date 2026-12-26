@@ -2195,6 +2195,13 @@ namespace DeviceInfo
 					ExtendPart(p);
 				}, false));
 			}
+			Part taker = Disks.Giver(p) != null ? p : Disks.Taker(p);
+			AddMove(wrapPanel, p, Disks.Giver(p));
+			AddMove(wrapPanel, Disks.Taker(p), p);
+			if (taker == null && p.Kind == PartKind.Windows && p.Disk.Parts.Any((Part x) => x.Kind == PartKind.Data && x.Offset > p.Offset))
+			{
+				F<TextBlock>("PartNote").Text += "\n" + T("لا يمكن نقل مساحة إلى هذا القسم الآن: القسم الذي بعده مباشرة ليس قسم بيانات NTFS له حرف.", "Space cannot be moved here now: the partition right after it is not an NTFS data partition with a letter.");
+			}
 			if (p.Letter != "" && p.Crypt != Bde.Decrypting && (p.Kind == PartKind.Windows || p.Kind == PartKind.Data))
 			{
 				wrapPanel.Children.Add(DiskButton(T("إلغاء BitLocker", "Turn off BitLocker"), delegate
@@ -2228,6 +2235,106 @@ namespace DeviceInfo
 			{
 				DeletePart(p);
 			}, true));
+		}
+
+		private void AddMove(WrapPanel panel, Part first, Part second)
+		{
+			if (first == null || second == null || new Part[2] { first, second }.Any((Part x) => x.Crypt == Bde.Encrypting || x.Crypt == Bde.Decrypting))
+			{
+				return;
+			}
+			panel.Children.Add(DiskButton(T("نقل مساحة من ", "Move space from ") + Ltr(second.Letter + ":") + T(" إلى ", " to ") + Ltr(first.Letter + ":"), delegate
+			{
+				MoveSpace(first, second);
+			}, true));
+		}
+
+		private void MoveSpace(Part first, Part second)
+		{
+			if (!DiskAdmin())
+			{
+				return;
+			}
+			string from = Ltr(second.Letter + ":");
+			string to = Ltr(first.Letter + ":");
+			long total = Mover.Total(first, second);
+			long unused = total - second.Size;
+			bool canKeep = first.Free >= Mover.RoomToCopy(second);
+			string backup = first.Letter + ":\\ITCore_" + second.Letter + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+			string limit = Math.Round((double)total / 1073741824.0, 1).ToString(CultureInfo.InvariantCulture);
+			long start = ((unused >= 1073741824) ? unused : (total / 4));
+			Form form = NewForm();
+			System.Windows.Controls.TextBox sizeBox = form.Add(T("كم جيجابايت تنقل إلى ", "How many GB to move to ") + to + T("؟ (", "? (") + limit + T(" = دمج القسم كاملاً)", " = merge all of it)"), Field(Math.Round((double)start / 1073741824.0, 1).ToString(CultureInfo.InvariantCulture), true));
+			System.Windows.Controls.ComboBox files = form.Add(T("ملفات ", "Files on ") + from, Choice(canKeep ? new string[2]
+			{
+				T("الاحتفاظ بها (تُنسخ ثم تعود)", "Keep them (copied, then put back)"),
+				T("مسحها نهائياً", "Erase them")
+			} : new string[1] { T("مسحها نهائياً", "Erase them") }));
+			files.FlowDirection = win.FlowDirection;
+			System.Windows.Controls.TextBox box = form.Add(T("للتأكيد اكتب ", "To confirm, type ") + second.Letter, Field("", true));
+			long take = 0L;
+			bool keep = false;
+			string text = T("سيُحذف القسم ", "This partition is deleted and made again, smaller: ") + Describe(second) + T("\nثم يُنشأ من جديد بالحجم المتبقي، وتُضاف المساحة إلى ", "\nIts space is added to ") + to + ".\n\n" + (canKeep ? (T("عند الاحتفاظ بالملفات تُنسخ أولاً إلى ", "When kept, files are first copied to ") + Ltr(backup) + T("، ولا يُحذف القسم إلا بعد نجاح النسخ.", ", and nothing is deleted unless that copy succeeds.")) : (T("لا توجد مساحة كافية في ", "There is not enough room on ") + to + T(" لحفظ الملفات مؤقتاً. انسخها إلى قرص خارجي قبل المتابعة.", " to hold the files. Copy them to an external drive before you continue."))) + " " + T("أغلق البرامج التي تستخدم ", "Close programs that use ") + from + T("، وأبقِ الجهاز موصولاً بالكهرباء.", " and keep the computer plugged in.") + ((second.Crypt == Bde.On) ? ("\n" + T("القسم الجديد لن يكون مشفراً بـ BitLocker.", "The new partition will not be encrypted by BitLocker.")) : "");
+			if (!Dialog(text, true, form.Panel, delegate
+			{
+				long? got = ReadSize(sizeBox.Text, total);
+				if (!got.HasValue)
+				{
+					return T("اكتب حجماً بين 0.1 و ", "Enter a size between 0.1 and ") + limit;
+				}
+				keep = canKeep && files.SelectedIndex == 0;
+				take = ((total - got.Value < Mover.Smallest) ? total : got.Value);
+				if (keep && take != total && total - take < Mover.RoomToReturn(second))
+				{
+					return T("المتبقي لا يكفي لملفات ", "What is left cannot hold the files on ") + from + T(". أقصى حجم مع الاحتفاظ بها: ", ". The most you can move and keep them: ") + Ltr(Gig(Math.Max(0L, total - Mover.RoomToReturn(second)))) + T("، أو اكتب الحجم الكامل للدمج.", ", or enter the full size to merge.");
+				}
+				return string.Equals(box.Text.Trim().TrimEnd(':'), second.Letter, StringComparison.OrdinalIgnoreCase) ? null : (T("اكتب ", "Type ") + second.Letter + T(" للمتابعة", " to continue"));
+			}))
+			{
+				return;
+			}
+			string done = T("تم نقل المساحة إلى ", "Space moved to ") + to + "." + ((!keep) ? "" : (" " + ((take == total) ? T("ملفات القسم المدموج موجودة في ", "The merged partition's files are in ") : T("تأكد من ملفاتك ثم احذف النسخة الاحتياطية: ", "Check your files, then delete the backup: ")) + Ltr(backup)));
+			Mover mover = new Mover(first, second, take, keep, backup);
+			mover.Say = delegate(int step, int percent)
+			{
+				win.Dispatcher.BeginInvoke((Action)delegate
+				{
+					if (diskBusy)
+					{
+						DiskSay(MoveStep(step) + ((percent < 0) ? "" : (" " + Ltr(percent + "%"))), Green);
+					}
+				});
+			};
+			RunDisk(T("جارٍ التجهيز…", "Getting ready…"), done, delegate(out string e)
+			{
+				bool ok = mover.Run(out e);
+				if (!ok && !mover.Erased)
+				{
+					e = Friendly(e) + "\n" + T("لم يُحذف أي شيء من ", "Nothing was deleted from ") + from + ((keep) ? (T("، ويمكنك حذف النسخة الناقصة إن وُجدت: ", ". You can delete the partial copy if there is one: ") + Ltr(backup)) : "");
+				}
+				else if (!ok)
+				{
+					e = Friendly(e) + ((keep) ? ("\n" + T("ملفاتك محفوظة كاملة في ", "All your files are safe in ") + Ltr(backup)) : "");
+				}
+				return ok;
+			});
+		}
+
+		private string MoveStep(int step)
+		{
+			switch (step)
+			{
+			case 1:
+				return T("1/5 نسخ الملفات والتحقق منها…", "1/5 Copying and checking the files…");
+			case 2:
+				return T("2/5 حذف القسم القديم…", "2/5 Deleting the old partition…");
+			case 3:
+				return T("3/5 توسيع القسم…", "3/5 Extending the partition…");
+			case 4:
+				return T("4/5 إنشاء القسم من جديد…", "4/5 Making the partition again…");
+			default:
+				return T("5/5 إعادة الملفات والتحقق منها…", "5/5 Putting the files back and checking them…");
+			}
 		}
 
 		private string BdeNote(Part p)
@@ -2501,6 +2608,22 @@ namespace DeviceInfo
 			if (e.Contains("DISK_CHANGED"))
 			{
 				return T("تغيّر القرص منذ آخر قراءة، فلم أنفذ شيئاً. راجع الأقسام وحاول من جديد.", "The disk changed since it was read, so nothing was done. Check the layout and try again.");
+			}
+			if (e.StartsWith("MOVE_ROOM"))
+			{
+				return T("لا توجد مساحة كافية لحفظ الملفات مؤقتاً.", "There is not enough room to hold the files.");
+			}
+			if (e.StartsWith("MOVE_LINK "))
+			{
+				return T("يوجد في القسم رابط مجلد لا يمكن نقله بأمان: ", "The partition has a folder link that cannot be moved safely: ") + Ltr(e.Substring(10));
+			}
+			if (e.StartsWith("MOVE_COPY "))
+			{
+				return T("تعذر نسخ كل الملفات، قد يكون بعضها مستخدماً الآن. ", "Not every file could be copied; some may be in use. ") + e.Substring(10);
+			}
+			if (e.StartsWith("MOVE_GROW"))
+			{
+				return T("لم يسمح ويندوز بتوسيع القسم.", "Windows did not allow the partition to grow.");
 			}
 			if (e.Contains("BDE_LOCKED"))
 			{

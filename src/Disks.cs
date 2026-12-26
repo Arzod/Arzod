@@ -191,6 +191,82 @@ namespace DeviceInfo
 			return p.Disk.Parts[num + 1];
 		}
 
+		// The partition right after this one, looking past unused space. Null when it cannot give space.
+		public static Part Giver(Part p)
+		{
+			if (p.Disk.HasExtended || (p.Kind != PartKind.Windows && p.Kind != PartKind.Data) || p.FileSystem != "NTFS" || p.Letter == "")
+			{
+				return null;
+			}
+			Part next = p.Disk.Parts.Skip(p.Disk.Parts.IndexOf(p) + 1).FirstOrDefault((Part x) => x.Kind != PartKind.Free);
+			if (next == null || next.Kind != PartKind.Data || next.FileSystem != "NTFS" || next.Letter == "")
+			{
+				return null;
+			}
+			return next;
+		}
+
+		public static Part Taker(Part p)
+		{
+			return p.Disk.Parts.FirstOrDefault((Part x) => x.Kind != PartKind.Free && Giver(x) == p);
+		}
+
+		public static long RegionEnd(Part p)
+		{
+			Part gap = GapAfter(p);
+			return (gap == null) ? (p.Offset + p.Size) : (gap.Offset + gap.Size);
+		}
+
+		public static void CheckMove(Part first, Part second, long end)
+		{
+			Fresh(first, false);
+			Fresh(second, true);
+			if (Query("MSFT_Partition").Any((ManagementObject x) => N(x, "DiskNumber") == first.Disk.Number && N(x, "Offset") != second.Offset && N(x, "Offset") < end && N(x, "Offset") + N(x, "Size") > first.Offset + first.Size))
+			{
+				throw new DiskException("DISK_CHANGED");
+			}
+		}
+
+		public static void DeleteNow(Part p)
+		{
+			Call(Fresh(p, true), "DeleteObject");
+		}
+
+		public static void GrowTo(Part p, long end)
+		{
+			long max = 0L;
+			for (int i = 0; i < 20; i++)
+			{
+				max = N(Call(Fresh(p, false), "GetSupportedSize"), "SizeMax");
+				if (max > p.Size)
+				{
+					break;
+				}
+				Thread.Sleep(500);
+			}
+			long size = Math.Min(end - p.Offset, max) / 1048576 * 1048576;
+			if (size <= p.Size)
+			{
+				throw new DiskException("MOVE_GROW");
+			}
+			Call(Fresh(p, false), "Resize", "Size", (ulong)size);
+		}
+
+		public static long EndOf(Part p)
+		{
+			ManagementObject o = At(p.Disk, p.Offset);
+			if (o == null)
+			{
+				throw new DiskException("DISK_CHANGED");
+			}
+			return (p.Offset + N(o, "Size") + 1048576 - 1) / 1048576 * 1048576;
+		}
+
+		public static void MakeAt(Part like, long offset, long size)
+		{
+			Make(like.Disk, offset, size / 1048576 * 1048576, like.Letter, like.Label, "NTFS");
+		}
+
 		public static List<string> FreeLetters()
 		{
 			List<char> used = (from d in DriveInfo.GetDrives()
