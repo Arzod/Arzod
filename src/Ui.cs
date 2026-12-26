@@ -210,6 +210,13 @@ namespace DeviceInfo
 
 		private bool diskLoading;
 
+		private bool bdeReading;
+
+		private readonly DispatcherTimer bdeTimer = new DispatcherTimer
+		{
+			Interval = TimeSpan.FromSeconds(3.0)
+		};
+
 		private string wantedSection = "Overview";
 
 		private string loadError;
@@ -1864,6 +1871,10 @@ namespace DeviceInfo
 			{
 				LoadDisks(null);
 			};
+			bdeTimer.Tick += delegate
+			{
+				WatchBde();
+			};
 			win.Closing += delegate(object o, CancelEventArgs e)
 			{
 				if (diskBusy)
@@ -1966,6 +1977,7 @@ namespace DeviceInfo
 			{
 				DiskSay(message, Green);
 			}
+			ShowBde();
 			DrawDisks();
 		}
 
@@ -2147,10 +2159,16 @@ namespace DeviceInfo
 			}
 			textBlock.Text = KindName(p) + ((p.Letter != "") ? ("  " + Ltr(p.Letter + ":" + ((p.Label != "") ? (" " + p.Label) : ""))) : "") + T("، الحجم ", ", size ") + Ltr(Gig(p.Size)) + ((p.Free >= 0) ? (T("، الفارغ ", ", free ") + Ltr(Gig(p.Free))) : "") + ((p.FileSystem != "") ? (T("، ", ", ") + Ltr(p.FileSystem)) : "");
 			F<TextBlock>("PartNote").Text = ((p.Kind == PartKind.Windows) ? T("قسم ويندوز محمي: يمكنك تقسيمه أو توسيعه، ولا يمكن حذفه أو مسحه.", "The Windows partition is protected: you can split or extend it, not delete or format it.") : (p.Protected ? T("هذا القسم يحتاجه ويندوز للإقلاع أو الاسترداد، لذلك لا يمكن تعديله من هنا.", "Windows needs this partition to start or recover, so it cannot be changed here.") : ((p.Disk.HasExtended && p.Kind == PartKind.Free) ? T("هذا القرص بنظام MBR موسّع. استخدم «إدارة الأقراص» من ويندوز لهذه المساحة.", "This MBR disk has an extended partition. Use Windows Disk Management for this space.") : "")));
+			string bdeNote = BdeNote(p);
+			if (bdeNote != "")
+			{
+				F<TextBlock>("PartNote").Text = (F<TextBlock>("PartNote").Text + "\n" + bdeNote).Trim();
+			}
 			if (p.Disk.Offline || p.Disk.ReadOnly)
 			{
 				return;
 			}
+			bool crypting = p.Crypt == Bde.Encrypting || p.Crypt == Bde.Decrypting;
 			bool flag = (p.Kind == PartKind.Windows || p.Kind == PartKind.Data) && p.FileSystem == "NTFS";
 			if (p.Kind == PartKind.Free)
 			{
@@ -2163,18 +2181,25 @@ namespace DeviceInfo
 				}
 				return;
 			}
-			if (flag && !p.Disk.HasExtended)
+			if (flag && !crypting && !p.Disk.HasExtended)
 			{
 				wrapPanel.Children.Add(DiskButton(T("تقسيم إلى قسمين", "Split in two"), delegate
 				{
 					SplitPart(p);
 				}, false));
 			}
-			if (flag && Disks.GapAfter(p) != null)
+			if (flag && !crypting && Disks.GapAfter(p) != null)
 			{
 				wrapPanel.Children.Add(DiskButton(T("توسيع القسم", "Extend"), delegate
 				{
 					ExtendPart(p);
+				}, false));
+			}
+			if (p.Letter != "" && p.Crypt != Bde.Decrypting && (p.Kind == PartKind.Windows || p.Kind == PartKind.Data))
+			{
+				wrapPanel.Children.Add(DiskButton(T("إلغاء BitLocker", "Turn off BitLocker"), delegate
+				{
+					TurnOffBde(p);
 				}, false));
 			}
 			if (p.FileSystem != "" && (p.Kind == PartKind.Windows || p.Kind == PartKind.Data))
@@ -2203,6 +2228,120 @@ namespace DeviceInfo
 			{
 				DeletePart(p);
 			}, true));
+		}
+
+		private string BdeNote(Part p)
+		{
+			switch (p.Crypt)
+			{
+			case Bde.Locked:
+				return T("مقفل بـ BitLocker. افتحه أولاً من «هذا الكمبيوتر» بكلمة المرور أو مفتاح الاسترداد.", "Locked by BitLocker. Unlock it first in This PC with its password or recovery key.");
+			case Bde.On:
+			case Bde.EncryptPaused:
+				return T("مشفّر بـ BitLocker. إذا لم يقبل التقسيم فاضغط «إلغاء BitLocker» وانتظر حتى يكتمل.", "Encrypted by BitLocker. If it will not split, press Turn off BitLocker and wait for it to finish.");
+			case Bde.Encrypting:
+				return T("يجري تشفيره بـ BitLocker الآن.", "BitLocker is encrypting it now.");
+			case Bde.Decrypting:
+				return T("يجري فك تشفيره. يمكنك تقسيمه بعد أن يصل المتبقي إلى 0%.", "It is being decrypted. You can split it once the remaining part reaches 0%.");
+			case Bde.DecryptPaused:
+				return T("فك التشفير متوقف مؤقتاً. اضغط «إلغاء BitLocker» لإكماله.", "Decryption is paused. Press Turn off BitLocker to continue it.");
+			default:
+				return "";
+			}
+		}
+
+		private void TurnOffBde(Part p)
+		{
+			if (!DiskAdmin())
+			{
+				return;
+			}
+			if (p.Crypt == Bde.Locked)
+			{
+				Tell(BdeNote(p));
+				return;
+			}
+			if (p.Crypt == Bde.Off)
+			{
+				DiskSay(T("لا يوجد BitLocker على ", "BitLocker is already off on ") + Ltr(p.Letter + ":") + T("، وهو جاهز للتقسيم.", ". It is ready to split."), Green);
+				return;
+			}
+			if (!Ask(T("سيتم إلغاء BitLocker وفك تشفير ", "BitLocker will be turned off and this drive decrypted: ") + Describe(p) + "\n\n" + T("ملفاتك لا تُحذف، لكنها لن تبقى محمية بالتشفير. قد يأخذ ذلك من دقائق إلى ساعات حسب حجم القرص. أبقِ الجهاز موصولاً بالكهرباء.", "Your files stay, but are no longer protected by encryption. It can take minutes to hours depending on the drive. Keep the computer plugged in.")))
+			{
+				return;
+			}
+			RunDisk(T("جارٍ إلغاء BitLocker…", "Turning off BitLocker…"), T("تم إرسال أمر إلغاء BitLocker.", "BitLocker is being turned off."), delegate(out string e)
+			{
+				return Bde.TurnOff(p, out e);
+			});
+		}
+
+		private List<Part> Decrypting()
+		{
+			return (disks ?? new List<DiskInfo>()).SelectMany((DiskInfo d) => d.Parts).Where((Part p) => p.Crypt == Bde.Decrypting).ToList();
+		}
+
+		private void ShowBde()
+		{
+			List<Part> list = Decrypting();
+			F<StackPanel>("BdePanel").Visibility = ((list.Count == 0) ? Visibility.Collapsed : Visibility.Visible);
+			if (list.Count == 0)
+			{
+				bdeTimer.Stop();
+				return;
+			}
+			F<TextBlock>("BdeText").Text = T("جارٍ فك تشفير BitLocker، المتبقي: ", "Decrypting BitLocker, remaining: ") + string.Join("  ", list.Select((Part p) => Ltr(p.Letter + ": " + p.CryptLeft + "%"))) + "\n" + T("يمكنك إغلاق البرنامج، سيكمل ويندوز العمل في الخلفية.", "You can close IT Core; Windows carries on in the background.");
+			F<System.Windows.Controls.ProgressBar>("BdeBar").Value = 100.0 - list.Average((Part p) => p.CryptLeft);
+			bdeTimer.Start();
+		}
+
+		private async void WatchBde()
+		{
+			List<Part> list = Decrypting();
+			if (bdeReading || diskBusy || diskLoading || list.Count == 0)
+			{
+				return;
+			}
+			bdeReading = true;
+			List<Part> now = list.Select((Part p) => new Part { Letter = p.Letter }).ToList();
+			try
+			{
+				await Task.Run(delegate
+				{
+					Bde.Fill(now);
+				});
+			}
+			catch (Exception)
+			{
+			}
+			bdeReading = false;
+			if (diskBusy || diskLoading)
+			{
+				return;
+			}
+			string done = null;
+			bool changed = false;
+			for (int i = 0; i < list.Count; i++)
+			{
+				list[i].CryptLeft = now[i].CryptLeft;
+				if (now[i].Crypt == Bde.Decrypting)
+				{
+					continue;
+				}
+				changed = true;
+				if (now[i].Crypt == Bde.Off)
+				{
+					done = T("اكتمل إلغاء BitLocker. أصبح جاهزاً للتقسيم: ", "BitLocker is off. Ready to split: ") + Ltr(list[i].Letter + ":");
+				}
+			}
+			if (changed)
+			{
+				LoadDisks(done);
+			}
+			else
+			{
+				ShowBde();
+			}
 		}
 
 		private bool DiskAdmin()
@@ -2362,6 +2501,10 @@ namespace DeviceInfo
 			if (e.Contains("DISK_CHANGED"))
 			{
 				return T("تغيّر القرص منذ آخر قراءة، فلم أنفذ شيئاً. راجع الأقسام وحاول من جديد.", "The disk changed since it was read, so nothing was done. Check the layout and try again.");
+			}
+			if (e.Contains("BDE_LOCKED"))
+			{
+				return T("القرص مقفل بـ BitLocker. افتحه أولاً بكلمة المرور أو مفتاح الاسترداد.", "The drive is locked by BitLocker. Unlock it first with its password or recovery key.");
 			}
 			if (e.Contains("PROTECTED"))
 			{

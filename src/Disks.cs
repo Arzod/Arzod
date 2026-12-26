@@ -143,6 +143,7 @@ namespace DeviceInfo
 				}
 				list.Add(disk);
 			}
+			Bde.Fill(list.SelectMany((DiskInfo d) => d.Parts));
 			return list.OrderBy((DiskInfo d) => d.Number).ToList();
 		}
 

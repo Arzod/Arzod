@@ -20,6 +20,10 @@
 
 		public string FileSystem = "";
 
+		public int Crypt = Bde.Unknown;
+
+		public int CryptLeft;
+
 		public bool Protected
 		{
 			get

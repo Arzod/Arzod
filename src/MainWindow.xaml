@@ -653,6 +653,10 @@
             </DockPanel>
             <TextBlock x:Name="PartNote" Foreground="{DynamicResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,8"/>
             <WrapPanel x:Name="PartActions"/>
+            <StackPanel x:Name="BdePanel" Visibility="Collapsed" Margin="0,2,0,8">
+              <TextBlock x:Name="BdeText" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource Warn}"/>
+              <ProgressBar x:Name="BdeBar" Height="8" Margin="0,6,0,0" Maximum="100" BorderThickness="0" Foreground="{DynamicResource Accent}" Background="{DynamicResource Row}" AutomationProperties.Name="BitLocker"/>
+            </StackPanel>
             <TextBlock x:Name="DiskStatus" FontWeight="SemiBold" TextWrapping="Wrap" MinHeight="20" AutomationProperties.LiveSetting="Assertive"/>
           </StackPanel>
         </Border>
