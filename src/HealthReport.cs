@@ -18,6 +18,11 @@ namespace DeviceInfo
 		{
 			int bad = checks.Sum((Check c) => c.Items.Count((Finding f) => f.Mark == Mark.Bad));
 			int warn = checks.Sum((Check c) => c.Items.Count((Finding f) => f.Mark == Mark.Warn));
+			int failed = checks.Count((Check c) => c.Failed);
+			if (bad == 0 && warn == 0 && failed > 0)
+			{
+				return new Txt("لم تظهر مشاكل، لكن " + failed + " من الفحوص لم تكتمل", "No problems found, but " + failed + " checks did not finish");
+			}
 			if (bad == 0 && warn == 0)
 			{
 				return new Txt("الجهاز سليم", "The computer is healthy");

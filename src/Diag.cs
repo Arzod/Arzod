@@ -42,6 +42,8 @@ namespace DeviceInfo
 
 		public Txt Title;
 
+		public bool Failed;
+
 		public List<Finding> Items = new List<Finding>();
 
 		public Check(string id, string icon, string ar, string en)
@@ -94,7 +96,7 @@ namespace DeviceInfo
 			}
 			catch (Exception ex)
 			{
-				Check check = new Check(work.Method.Name.ToLowerInvariant(), "tools", "فحص لم يكتمل", "A check did not finish");
+				Check check = new Check(work.Method.Name.ToLowerInvariant(), "tools", "فحص لم يكتمل", "A check did not finish") { Failed = true };
 				check.Add(work.Method.Name, work.Method.Name, ex.Message, Mark.None);
 				return check;
 			}
