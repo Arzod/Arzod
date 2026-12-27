@@ -762,7 +762,7 @@
       </DockPanel>
 
       <DockPanel x:Name="PRemote" Visibility="Collapsed">
-        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Tag="ادخل إلى جهاز آخر وتحكم به بعد موافقة صاحبه. يجب فتح هذه الصفحة في الجهازين، وأن يكونا على نفس الشبكة أو VPN. الاتصال مشفّر.|Enter and control another computer after its user agrees. Both need this page open, on the same network or VPN. The connection is encrypted."/>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Tag="ادخل إلى جهاز آخر وتحكم به بعد موافقة صاحبه، وانقل الملفات بين الجهازين. يجب أن يكونا على نفس الشبكة أو VPN. الاتصال مشفّر.|Enter and control another computer after its user agrees, and move files both ways. Both must be on the same network or VPN. The connection is encrypted."/>
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
           <Border Style="{StaticResource Card}" Padding="20,16" Margin="0,0,0,14"><StackPanel>
             <TextBlock FontSize="17" FontWeight="SemiBold" Tag="أنا المهندس: الدخول إلى جهاز العميل|I am the engineer: enter a user's computer" Margin="0,0,0,12"/>
@@ -773,6 +773,10 @@
               <Button x:Name="RemoteCancel" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="إلغاء الطلب|Cancel" Visibility="Collapsed"/>
             </WrapPanel>
             <TextBlock x:Name="RemoteStatus" TextWrapping="Wrap" FontWeight="SemiBold" LineHeight="23" MinHeight="23" AutomationProperties.LiveSetting="Polite"/>
+            <WrapPanel x:Name="RemoteEngineerBox" Margin="0,8,0,0">
+              <TextBlock TextWrapping="Wrap" MaxWidth="620" VerticalAlignment="Center" Foreground="{DynamicResource Warn}" Margin="0,0,12,8" Tag="المهندس فقط يحتاج فتح البرنامج كمسؤول، ليسمح جدار الحماية في جهازه باتصال العميل.|Only the engineer needs to run as administrator, so this computer's firewall lets the user's computer connect."/>
+              <Button x:Name="RemoteEngineerAdmin" Style="{StaticResource Btn}" Margin="0,0,0,8" Tag="فتح كمسؤول|Reopen as administrator"/>
+            </WrapPanel>
           </StackPanel></Border>
           <Border Style="{StaticResource Card}" Padding="20,16"><StackPanel>
             <TextBlock FontSize="17" FontWeight="SemiBold" Tag="أنا العميل: السماح لمهندس بالدخول إلى جهازي|I need help: let an engineer into this computer" Margin="0,0,0,12"/>
@@ -780,8 +784,12 @@
             <TextBlock x:Name="RemoteMine" FontSize="26" FontWeight="SemiBold" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="Wrap" Margin="0,4,0,12"/>
             <WrapPanel><Button x:Name="RemoteAccept" Style="{StaticResource Primary}" Margin="0,0,8,8"/></WrapPanel>
             <TextBlock x:Name="RemoteHostStatus" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
-            <WrapPanel x:Name="RemoteAdminBox" Margin="0,14,0,0">
-              <TextBlock TextWrapping="Wrap" MaxWidth="620" VerticalAlignment="Center" Foreground="{DynamicResource Warn}" Margin="0,0,12,8" Tag="افتح البرنامج كمسؤول ليفتح جدار الحماية تلقائياً، وليستطيع المهندس التحكم بالبرامج التي تعمل كمسؤول.|Reopen as administrator, so the firewall lets requests in and the engineer can control programs that run as administrator."/>
+            <WrapPanel Margin="0,14,0,0">
+              <TextBlock Tag="رقم IP للمهندس (فقط إذا كان على شبكة أخرى أو VPN)|Engineer's IP address (only on another network or VPN)" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,10,8"/>
+              <TextBox x:Name="RemoteEngineer" Width="170" FlowDirection="LeftToRight" Padding="8,6" Margin="0,0,0,8" MaxLength="15" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="Engineer IP address"/>
+            </WrapPanel>
+            <WrapPanel x:Name="RemoteAdminBox" Margin="0,8,0,0">
+              <TextBlock TextWrapping="Wrap" MaxWidth="620" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,0,12,8" Tag="لا تحتاج صلاحية المسؤول لقبول الطلب. افتحه كمسؤول فقط إذا طلب المهندس التحكم ببرامج تعمل كمسؤول.|You do not need to be an administrator to accept. Reopen as one only if the engineer must control programs that run as administrator."/>
               <Button x:Name="RemoteAdmin" Style="{StaticResource Btn}" Margin="0,0,0,8" Tag="فتح كمسؤول|Reopen as administrator"/>
             </WrapPanel>
           </StackPanel></Border>

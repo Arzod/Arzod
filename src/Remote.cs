@@ -19,6 +19,9 @@ namespace DeviceInfo
 	{
 		public const int Port = 47800;
 
+		// Where the engineer waits for a computer that cannot be entered directly.
+		public const int CallPort = 47801;
+
 		public const byte Accepted = 1;
 
 		public const byte Refused = 2;
@@ -46,6 +49,9 @@ namespace DeviceInfo
 		public const byte Screen = 24;
 
 		public const byte Release = 25;
+
+		// Opens the list of files on the computer being helped, to choose what to fetch.
+		public const byte Pick = 26;
 
 		public const int AnswerSeconds = 60;
 
@@ -96,8 +102,15 @@ namespace DeviceInfo
 			return (main.Count > 0) ? main : rest;
 		}
 
-		// Lets requests through the Windows firewall, only while this computer accepts them.
-		public static void Firewall(bool open)
+		public static bool TryAddress(string text, out IPAddress address)
+		{
+			address = null;
+			return text != null && text.Split('.').Length == 4 && IPAddress.TryParse(text, out address) && address.AddressFamily == AddressFamily.InterNetwork;
+		}
+
+		// Opens the Windows firewall for this program, only while it is needed. The computer being helped
+		// opens one door and the engineer's another, because one computer may be both.
+		public static void Firewall(bool open, bool engineer)
 		{
 			if (!Admin.IsAdmin)
 			{
@@ -106,10 +119,14 @@ namespace DeviceInfo
 			Action<string> quiet = delegate
 			{
 			};
-			Toolbox.Exec("netsh.exe", "advfirewall firewall delete rule name=\"" + Rule + "\"", quiet);
+			string rule = Rule + (engineer ? " (engineer)" : "");
+			Toolbox.Exec("netsh.exe", "advfirewall firewall delete rule name=\"" + rule + "\"", quiet);
 			if (open)
 			{
-				Toolbox.Exec("netsh.exe", "advfirewall firewall add rule name=\"" + Rule + "\" dir=in action=allow protocol=TCP localport=" + Port + " program=\"" + Assembly.GetExecutingAssembly().Location + "\"", quiet);
+				foreach (string kind in engineer ? new string[2] { "TCP", "UDP" } : new string[1] { "TCP" })
+				{
+					Toolbox.Exec("netsh.exe", "advfirewall firewall add rule name=\"" + rule + "\" dir=in action=allow protocol=" + kind + " localport=" + (engineer ? CallPort : Port) + " program=\"" + Assembly.GetExecutingAssembly().Location + "\"", quiet);
+				}
 			}
 		}
 
@@ -158,6 +175,14 @@ namespace DeviceInfo
 
 		public Action<string> ClipText;
 
+		public Action PickFiles;
+
+		// Set before Started is raised.
+		public FileLane Files;
+
+		// The engineer's address, only needed on another network, where an offer to everyone does not arrive.
+		public volatile string Engineer;
+
 		private readonly object gate = new object();
 
 		private readonly Dictionary<string, DateTime> refused = new Dictionary<string, DateTime>();
@@ -174,19 +199,67 @@ namespace DeviceInfo
 
 		private volatile bool stopped;
 
-		public void Start(IPAddress address, int port)
+		// Without an administrator nobody can come in, and trying to listen only makes Windows ask for one.
+		public void Start(IPAddress address, int port, int callPort, bool listen)
 		{
 			key = Link.NewKey();
-			listener = new TcpListener(address, port);
-			listener.Server.ExclusiveAddressUse = true;
-			listener.Start(5);
-			new Thread(Listen) { IsBackground = true }.Start();
+			if (listen)
+			{
+				listener = new TcpListener(address, port);
+				listener.Server.ExclusiveAddressUse = true;
+				listener.Start(5);
+				new Thread(Listen) { IsBackground = true }.Start();
+			}
+			new Thread((ThreadStart)delegate
+			{
+				while (!stopped)
+				{
+					try
+					{
+						Call.Offer(callPort, () => stopped, () => asking || greeting > 0, () => Engineer, delegate(IPAddress engineer)
+						{
+							CallBack(engineer, callPort);
+						});
+					}
+					catch (Exception)
+					{
+						// The network may be changing. Offer again.
+						Thread.Sleep(2000);
+					}
+				}
+			})
+			{
+				IsBackground = true
+			}.Start();
+		}
+
+		private void CallBack(IPAddress engineer, int port)
+		{
+			TcpClient client = new TcpClient(AddressFamily.InterNetwork);
+			try
+			{
+				IAsyncResult going = client.BeginConnect(engineer, port, null, null);
+				if (going.AsyncWaitHandle.WaitOne(4000))
+				{
+					client.EndConnect(going);
+					Welcome(client);
+					return;
+				}
+			}
+			catch (Exception)
+			{
+				// The engineer has just stopped asking.
+			}
+			client.Close();
 		}
 
 		public void Stop()
 		{
 			stopped = true;
-			listener.Stop();
+			if (listener != null)
+			{
+				listener.Stop();
+			}
 			Drop();
 		}
 
@@ -218,33 +291,37 @@ namespace DeviceInfo
 					Thread.Sleep(200);
 					continue;
 				}
-				if (Interlocked.Increment(ref greeting) > 8)
-				{
-					Interlocked.Decrement(ref greeting);
-					client.Close();
-					continue;
-				}
-				TcpClient one = client;
-				new Thread((ThreadStart)delegate
-				{
-					try
-					{
-						Greet(one);
-					}
-					catch (Exception)
-					{
-						// A failed or broken visit must not stop the next one.
-					}
-					finally
-					{
-						one.Close();
-						Interlocked.Decrement(ref greeting);
-					}
-				})
-				{
-					IsBackground = true
-				}.Start();
+				Welcome(client);
 			}
+		}
+
+		private void Welcome(TcpClient client)
+		{
+			if (Interlocked.Increment(ref greeting) > 8)
+			{
+				Interlocked.Decrement(ref greeting);
+				client.Close();
+				return;
+			}
+			new Thread((ThreadStart)delegate
+			{
+				try
+				{
+					Greet(client);
+				}
+				catch (Exception)
+				{
+					// A failed or broken visit must not stop the next one.
+				}
+				finally
+				{
+					client.Close();
+					Interlocked.Decrement(ref greeting);
+				}
+			})
+			{
+				IsBackground = true
+			}.Start();
 		}
 
 		private void Greet(TcpClient client)
@@ -342,6 +419,8 @@ namespace DeviceInfo
 			bool over = false;
 			link.ReadLimit = 20000;
 			link.Send(Remote.Accepted, null);
+			FileLane files = new FileLane(link.Send, FileLane.Folder);
+			Files = files;
 			Started(request);
 			Thread pictures = new Thread((ThreadStart)delegate
 			{
@@ -436,6 +515,12 @@ namespace DeviceInfo
 					case Remote.Release:
 						input.ReleaseAll();
 						break;
+					case Remote.Pick:
+						PickFiles();
+						break;
+					default:
+						files.Handle(packet);
+						break;
 					}
 				}
 			}
@@ -444,6 +529,7 @@ namespace DeviceInfo
 				Volatile.Write(ref over, true);
 				input.ReleaseAll();
 				link.Dispose();
+				files.Close();
 			}
 		}
 	}
@@ -457,6 +543,8 @@ namespace DeviceInfo
 
 		public Action Protected;
 
+		public FileLane Files;
+
 		private readonly Queue<Packet> waiting = new Queue<Packet>();
 
 		private Link link;
@@ -467,6 +555,8 @@ namespace DeviceInfo
 
 		private volatile bool running;
 
+		private volatile bool opened;
+
 		public Link Line
 		{
 			get
@@ -475,17 +565,51 @@ namespace DeviceInfo
 			}
 		}
 
-		public void Connect(string host, int port)
+		public void Connect(IPAddress host, int port, int callPort)
 		{
 			client = new TcpClient(AddressFamily.InterNetwork);
-			IAsyncResult going = client.BeginConnect(host, port, null, null);
-			if (!going.AsyncWaitHandle.WaitOne(8000))
+			Exception direct = null;
+			try
+			{
+				IAsyncResult going = client.BeginConnect(host, port, null, null);
+				if (!going.AsyncWaitHandle.WaitOne(2500))
+				{
+					throw new TimeoutException("REMOTE_NONE");
+				}
+				client.EndConnect(going);
+			}
+			catch (Exception ex)
 			{
 				client.Close();
-				throw new TimeoutException("REMOTE_NONE");
+				direct = ex;
 			}
-			client.EndConnect(going);
+			if (direct != null && !stopped)
+			{
+				// It cannot be entered from here, so let it call.
+				opened = true;
+				Remote.Firewall(true, true);
+				client = Call.Wait(host, callPort, 12000, () => stopped);
+				if (client == null)
+				{
+					throw direct;
+				}
+			}
+			if (stopped)
+			{
+				client.Close();
+				Shut();
+				throw new ObjectDisposedException("client");
+			}
 			link = Link.Ask(client, Remote.Me);
+			Files = new FileLane(link.Send, FileLane.Folder);
+		}
+
+		private void Shut()
+		{
+			if (opened)
+			{
+				Remote.Firewall(false, true);
+			}
 		}
 
 		// True when the user of the other computer agreed.
@@ -533,6 +657,11 @@ namespace DeviceInfo
 				{
 					old.Close();
 				}
+				if (Files != null)
+				{
+					Files.Close();
+				}
+				Shut();
 			}).Start();
 		}
 
@@ -620,6 +749,9 @@ namespace DeviceInfo
 						break;
 					case Remote.Protected:
 						Protected();
+						break;
+					default:
+						Files.Handle(packet);
 						break;
 					}
 				}

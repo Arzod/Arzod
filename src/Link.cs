@@ -18,7 +18,7 @@ namespace DeviceInfo
 	// other side is: the person asked decides by the name and address in the question.
 	public sealed class Link : IDisposable
 	{
-		private const string Magic = "ITCORE-REMOTE-1";
+		private const string Magic = "ITCORE-REMOTE-2";
 
 		private const int KeyBits = 2048;
 
@@ -126,7 +126,10 @@ namespace DeviceInfo
 		public static void Refuse(TcpClient client)
 		{
 			using (Link link = new Link(client))
+			using (link.Deadline())
 			{
+				// Hanging up on unread words would lose the answer.
+				link.ReadRaw();
 				link.WriteRaw(Join(Text("BUSY")));
 			}
 		}
