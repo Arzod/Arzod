@@ -14,8 +14,8 @@ namespace DeviceInfo
 		public byte[] Body;
 	}
 
-	// An encrypted line between two copies of IT Core. Both sides show the same six digits. If somebody
-	// sits between them the digits differ, so the two people must compare them before one agrees.
+	// An encrypted line between two copies of IT Core. It keeps listeners out, but nothing proves who the
+	// other side is: the person asked decides by the name and address in the question.
 	public sealed class Link : IDisposable
 	{
 		private const string Magic = "ITCORE-REMOTE-1";
@@ -42,8 +42,6 @@ namespace DeviceInfo
 
 		public string Peer { get; private set; }
 
-		public string Code { get; private set; }
-
 		private Link(TcpClient client)
 		{
 			this.client = client;
@@ -58,8 +56,7 @@ namespace DeviceInfo
 			return new RSACryptoServiceProvider(KeyBits) { PersistKeyInCsp = false };
 		}
 
-		// The side that asks. It first sends only a hash of its secret, so neither side can pick
-		// its numbers after seeing the other's to make the six digits come out equal.
+		// The side that asks. It first sends only a hash of its secret, and shows the secret later.
 		public static Link Ask(TcpClient client, string name)
 		{
 			Link link = new Link(client);
@@ -84,7 +81,7 @@ namespace DeviceInfo
 						rsa.ImportParameters(key);
 						byte[] third = Join(nonce, rsa.Encrypt(secret, true));
 						link.WriteRaw(third);
-						link.Finish(first, second, third, nonce, secret, true);
+						link.Finish(first, second, third, secret, true);
 					}
 				}
 			}
@@ -120,7 +117,7 @@ namespace DeviceInfo
 					{
 						throw new CryptographicException("REMOTE_PROMISE");
 					}
-					link.Finish(first, second, third, nonce, secret, false);
+					link.Finish(first, second, third, secret, false);
 				}
 			}
 			return link;
@@ -134,11 +131,8 @@ namespace DeviceInfo
 			}
 		}
 
-		private void Finish(byte[] first, byte[] second, byte[] third, byte[] nonce, byte[] secret, bool asked)
+		private void Finish(byte[] first, byte[] second, byte[] third, byte[] secret, bool asked)
 		{
-			byte[] digits = Hash(Text("code"), first, second, nonce);
-			uint number = (uint)((digits[0] << 24) | (digits[1] << 16) | (digits[2] << 8) | digits[3]) % 1000000u;
-			Code = number.ToString("000 000", System.Globalization.CultureInfo.InvariantCulture);
 			byte[] all = Hash(first, second, third);
 			Func<string, byte[]> make = delegate(string use)
 			{

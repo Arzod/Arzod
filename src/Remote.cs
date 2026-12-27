@@ -138,8 +138,6 @@ namespace DeviceInfo
 
 		public string Address;
 
-		public string Code;
-
 		// Null until the person at this computer answers.
 		public bool? Answer;
 
@@ -272,7 +270,7 @@ namespace DeviceInfo
 			{
 				using (Link link = Link.Answer(client, key, Remote.Me))
 				{
-					RemoteRequest request = new RemoteRequest { Name = link.Peer, Address = address, Code = link.Code };
+					RemoteRequest request = new RemoteRequest { Name = link.Peer, Address = address };
 					if (!Wait(link, request))
 					{
 						return;

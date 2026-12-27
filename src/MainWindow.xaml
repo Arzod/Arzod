@@ -773,7 +773,6 @@
               <Button x:Name="RemoteCancel" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="إلغاء الطلب|Cancel" Visibility="Collapsed"/>
             </WrapPanel>
             <TextBlock x:Name="RemoteStatus" TextWrapping="Wrap" FontWeight="SemiBold" LineHeight="23" MinHeight="23" AutomationProperties.LiveSetting="Polite"/>
-            <TextBlock x:Name="RemoteCode" FontSize="32" FontWeight="Bold" FlowDirection="LeftToRight" HorizontalAlignment="Left" Foreground="{DynamicResource Accent}"/>
           </StackPanel></Border>
           <Border Style="{StaticResource Card}" Padding="20,16"><StackPanel>
             <TextBlock FontSize="17" FontWeight="SemiBold" Tag="أنا العميل: السماح لمهندس بالدخول إلى جهازي|I need help: let an engineer into this computer" Margin="0,0,0,12"/>

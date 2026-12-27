@@ -207,8 +207,7 @@ namespace DeviceInfo
 			add(T("طلب دخول إلى جهازك", "A request to enter your computer"), 19.0, Theme.B("Ink"), true);
 			add(T("الجهاز الطالب: ", "From: ") + Ltr(request.Name) + "\n" + T("العنوان: ", "Address: ") + Ltr(request.Address), 14.0, Theme.B("Ink"), false);
 			add(T("إذا وافقت سيرى شاشتك ويتحكم بالماوس ولوحة المفاتيح بالكامل. تستطيع إنهاء الاتصال في أي وقت.", "If you agree, they see your screen and fully control the mouse and keyboard. You can end it at any time."), 14.0, Theme.B("Ink"), false);
-			add(T("اطلب من المهندس قراءة الرمز الظاهر عنده. لا توافق إلا إذا كان مطابقاً لهذا:", "Ask the engineer to read out the code on their screen. Agree only if it matches this one:"), 14.0, Theme.B("Warn"), true);
-			body.Children.Add(new TextBlock { Text = request.Code, FontSize = 32.0, FontWeight = FontWeights.Bold, Foreground = Theme.B("Accent"), FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center });
+			add(T("وافق فقط إذا كنت تعرف هذا المهندس وتنتظر دخوله الآن.", "Agree only if you know this engineer and expect them now."), 14.0, Theme.B("Warn"), true);
 			TextBlock left = new TextBlock { Foreground = Theme.B("Muted"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0.0, 4.0, 0.0, 14.0) };
 			body.Children.Add(left);
 			StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
@@ -357,7 +356,6 @@ namespace DeviceInfo
 			}
 			RemoteHelper mine = new RemoteHelper();
 			helper = mine;
-			F<TextBlock>("RemoteCode").Text = "";
 			SayRemote(T("جارٍ الاتصال…", "Connecting…"), Green);
 			DrawRemote();
 			string error = null;
@@ -368,8 +366,7 @@ namespace DeviceInfo
 				{
 					mine.Connect(text, Remote.Port);
 				});
-				F<TextBlock>("RemoteCode").Text = mine.Line.Code;
-				SayRemote(T("وصل الطلب إلى: ", "The request reached: ") + Ltr(mine.Line.Peer) + "\n" + T("اقرأ هذا الرمز للعميل، ثم انتظر موافقته.", "Read this code to its user, then wait for them to agree."), Green);
+				SayRemote(T("وصل الطلب إلى: ", "The request reached: ") + Ltr(mine.Line.Peer) + "\n" + T("بانتظار موافقة العميل…", "Waiting for its user to agree…"), Green);
 				agreed = await Task.Run(() => mine.Agreed());
 				error = agreed ? null : T("لم تتم الموافقة على الدخول.", "The request was not agreed to.");
 			}
@@ -377,7 +374,6 @@ namespace DeviceInfo
 			{
 				error = RemoteError(ex);
 			}
-			F<TextBlock>("RemoteCode").Text = "";
 			if (!agreed)
 			{
 				mine.Stop();
