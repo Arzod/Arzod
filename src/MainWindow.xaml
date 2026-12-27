@@ -266,8 +266,8 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
-            <Border Background="Transparent" Padding="0,3">
-              <Border x:Name="B" Width="46" Height="44" CornerRadius="11" Background="Transparent" BorderThickness="1.5" BorderBrush="Transparent">
+            <Border Background="Transparent" Padding="0,1.5">
+              <Border x:Name="B" Width="46" Height="36" CornerRadius="11" Background="Transparent" BorderThickness="1.5" BorderBrush="Transparent">
                 <TextBlock Text="{Binding Icon}" Foreground="{Binding Hue}" FontFamily="{StaticResource Glyphs}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
             </Border>
@@ -676,6 +676,89 @@
           </DockPanel>
         </Border>
         <ScrollViewer x:Name="CmdScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="CmdList"/></ScrollViewer>
+      </DockPanel>
+
+      <DockPanel x:Name="PDiag" Visibility="Collapsed">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+          <Button x:Name="DiagAdmin" DockPanel.Dock="Right" Style="{StaticResource Btn}" Tag="فتح كمسؤول لنتيجة كاملة|Reopen as administrator for full results"/>
+          <TextBlock x:Name="DiagStatus" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        </DockPanel>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+          <Button x:Name="DiagRun" Style="{StaticResource Primary}" Margin="0,0,8,8" Tag="إعادة الفحص|Check again"/>
+          <Button x:Name="DiagReport" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="حفظ التقرير الشامل|Save the health report"/>
+          <Button x:Name="DiagBig" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="البحث عن الملفات الكبيرة|Find large files"/>
+          <Button x:Name="DiagRam" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="اختبار رام سريع|Quick memory test"/>
+          <Button x:Name="DiagRamFull" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="اختبار رام كامل من ويندوز|Full Windows memory test"/>
+          <Button x:Name="DiagStop" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="إيقاف|Stop" Visibility="Collapsed"/>
+        </WrapPanel>
+        <WrapPanel x:Name="DiagJump" DockPanel.Dock="Top" Margin="0,0,0,4"/>
+        <ScrollViewer x:Name="DiagScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="DiagList"/></ScrollViewer>
+      </DockPanel>
+
+      <DockPanel x:Name="PBackup" Visibility="Collapsed">
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Tag="انسخ ملفات المستخدم إلى قرص خارجي قبل الفورمات، ثم أرجعها بعده من نفس الصفحة. كلمات المرور المحفوظة وملفات بريد Outlook خارج المستندات لا تُنسخ.|Copy the user's files to an external disk before reinstalling Windows, then restore them here afterwards. Saved passwords, and Outlook mail files outside Documents, are not copied."/>
+        <WrapPanel DockPanel.Dock="Top">
+          <TextBlock Tag="المستخدم|User" VerticalAlignment="Center" Margin="0,0,8,8"/>
+          <ComboBox x:Name="BackupUser" Width="220" Margin="0,0,14,8" AutomationProperties.Name="User"/>
+          <Button x:Name="BackupAdd" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="إضافة مجلد آخر|Add another folder"/>
+        </WrapPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+          <Button x:Name="BackupStart" DockPanel.Dock="Right" Style="{StaticResource Primary}" Tag="بدء النسخ|Start backup"/>
+          <Button x:Name="BackupRestore" DockPanel.Dock="Right" Style="{StaticResource Btn}" Margin="0,0,8,0" Tag="إرجاع نسخة سابقة|Restore a backup"/>
+          <Button x:Name="BackupStop" DockPanel.Dock="Right" Style="{StaticResource Btn}" Margin="0,0,8,0" Tag="إيقاف|Stop" Visibility="Collapsed"/>
+          <TextBlock x:Name="BackupStatus" VerticalAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,12,0" AutomationProperties.LiveSetting="Polite"/>
+        </DockPanel>
+        <ProgressBar x:Name="BackupBar" DockPanel.Dock="Bottom" Height="6" Margin="0,12,0,0" BorderThickness="0" Background="{DynamicResource Line}" Foreground="{DynamicResource Accent}" Visibility="Collapsed"/>
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="3*"/><RowDefinition Height="2*"/></Grid.RowDefinitions>
+          <Border Style="{StaticResource Card}"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BackupList" Margin="18,12"/></ScrollViewer></Border>
+          <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,12,0,0"><TextBox x:Name="BackupLog" Style="{StaticResource Log}"/></Border>
+        </Grid>
+      </DockPanel>
+
+      <DockPanel x:Name="PMonitor" Visibility="Collapsed">
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Tag="يفحص الاتصال كل ثانية ويسجّل وقت كل انقطاع ومدته، ويفرّق بين مشكلة الراوتر ومشكلة الإنترنت. يستمر وأنت في صفحة أخرى.|Checks the connection every second and records when each cut began and how long it lasted, and tells a router fault from an internet fault. It keeps going while you use other pages."/>
+        <WrapPanel DockPanel.Dock="Top">
+          <TextBlock Tag="العنوان المراقب|Address to watch" VerticalAlignment="Center" Margin="0,0,8,8"/>
+          <TextBox x:Name="WatchHost" Text="8.8.8.8" Width="190" FlowDirection="LeftToRight" Padding="8,7" Margin="0,0,8,8" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="Address"/>
+          <Button x:Name="WatchStart" Style="{StaticResource Primary}" Margin="0,0,8,8"/>
+          <Button x:Name="WatchSave" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="حفظ السجل (Excel)|Save the log (Excel)"/>
+        </WrapPanel>
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="18,14" Margin="0,4,0,12">
+          <StackPanel>
+            <TextBlock x:Name="WatchState" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="WatchNumbers" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}"><TextBox x:Name="WatchLog" Style="{StaticResource Log}"/></Border>
+      </DockPanel>
+
+      <DockPanel x:Name="PSetup" Visibility="Collapsed">
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Tag="خطوات تجهيز جهاز جديد بالترتيب. الاسم والدومين يكتملان بعد إعادة التشغيل.|Steps for a new computer, in order. The name and domain take effect after a restart."/>
+        <TextBlock x:Name="SetupStatus" DockPanel.Dock="Bottom" TextWrapping="Wrap" FontWeight="SemiBold" MinHeight="20" Margin="0,12,0,0" AutomationProperties.LiveSetting="Assertive"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="SetupSteps">
+          <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,12"><StackPanel>
+            <TextBlock FontWeight="SemiBold" Tag="1. الوقت والمنطقة الزمنية|1. Time and time zone" Margin="0,0,0,10"/>
+            <WrapPanel><ComboBox x:Name="SetupZone" Width="420" Margin="0,0,8,4"/><Button x:Name="SetupTime" Style="{StaticResource Btn}" Margin="0,0,0,4" Tag="ضبط ومزامنة|Set and sync"/></WrapPanel>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,12"><StackPanel>
+            <TextBlock FontWeight="SemiBold" Tag="2. اسم الجهاز|2. Computer name" Margin="0,0,0,10"/>
+            <WrapPanel><TextBox x:Name="SetupName" Width="220" FlowDirection="LeftToRight" Padding="8,7" Margin="0,0,8,4" MaxLength="15" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="Computer name"/><Button x:Name="SetupRename" Style="{StaticResource Btn}" Margin="0,0,0,4" Tag="تغيير الاسم|Rename"/></WrapPanel>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,12"><StackPanel>
+            <TextBlock FontWeight="SemiBold" Tag="3. الضم إلى الدومين (اختياري)|3. Join a domain (optional)" Margin="0,0,0,10"/>
+            <WrapPanel>
+              <StackPanel Margin="0,0,10,8"><TextBlock Foreground="{DynamicResource Muted}" Tag="الدومين|Domain" Margin="0,0,0,4"/><TextBox x:Name="SetupDomain" Width="200" FlowDirection="LeftToRight" Padding="8,7" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="Domain"/></StackPanel>
+              <StackPanel Margin="0,0,10,8"><TextBlock Foreground="{DynamicResource Muted}" Tag="حساب له صلاحية الضم|Account allowed to join" Margin="0,0,0,4"/><TextBox x:Name="SetupUser" Width="200" FlowDirection="LeftToRight" Padding="8,7" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="Account"/></StackPanel>
+              <StackPanel Margin="0,0,10,8"><TextBlock Foreground="{DynamicResource Muted}" Tag="كلمة المرور (لا تُحفظ)|Password (not saved)" Margin="0,0,0,4"/><PasswordBox x:Name="SetupPass" Width="180" FlowDirection="LeftToRight" Padding="8,7" Background="{DynamicResource Back}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="Password"/></StackPanel>
+              <Button x:Name="SetupJoin" Style="{StaticResource Btn}" VerticalAlignment="Bottom" Margin="0,0,0,8" Tag="ضم إلى الدومين|Join domain"/>
+            </WrapPanel>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,12"><StackPanel>
+            <TextBlock FontWeight="SemiBold" Tag="4. البرامج، ثم إعادة التشغيل|4. Programs, then restart" Margin="0,0,0,10"/>
+            <WrapPanel><Button x:Name="SetupInstall" Style="{StaticResource Btn}" Margin="0,0,8,4" Tag="تثبيت البرامج من قائمة|Install programs from a list"/><Button x:Name="SetupUpdate" Style="{StaticResource Btn}" Margin="0,0,8,4" Tag="تحديثات ويندوز|Windows Update"/><Button x:Name="SetupRestart" Style="{StaticResource Btn}" Margin="0,0,0,4" Tag="إعادة التشغيل|Restart"/></WrapPanel>
+          </StackPanel></Border>
+        </StackPanel></ScrollViewer>
       </DockPanel>
 
       <DockPanel x:Name="PLinks" Visibility="Collapsed">

@@ -18,7 +18,7 @@ namespace DeviceInfo
 {
 	public static class Collector
 	{
-		private class Row : Dictionary<string, object>
+		internal class Row : Dictionary<string, object>
 		{
 			public Row()
 				: base((IEqualityComparer<string>)StringComparer.OrdinalIgnoreCase)
@@ -72,12 +72,12 @@ namespace DeviceInfo
 			return new string(s.Where((char ch) => ch != '\u200e' && ch != '\u200f' && (ch < '\u202a' || ch > '\u202e')).ToArray()).Trim();
 		}
 
-		private static List<Row> Wmi(string cls)
+		internal static List<Row> Wmi(string cls)
 		{
 			return Wmi("root\\cimv2", "SELECT * FROM " + cls);
 		}
 
-		private static List<Row> Wmi(string scope, string query)
+		internal static List<Row> Wmi(string scope, string query)
 		{
 			List<Row> list = new List<Row>();
 			try
@@ -141,7 +141,7 @@ namespace DeviceInfo
 			}
 		}
 
-		private static string Size(double bytes)
+		internal static string Size(double bytes)
 		{
 			if (bytes <= 0.0)
 			{
@@ -222,14 +222,14 @@ namespace DeviceInfo
 			return Lookup(code, "20=DDR;21=DDR2;24=DDR3;26=DDR4;27=LPDDR;28=LPDDR2;29=LPDDR3;30=LPDDR4;34=DDR5;35=LPDDR5");
 		}
 
-		private static List<Row> PhysicalDisks()
+		internal static List<Row> PhysicalDisks()
 		{
 			return (from d in Wmi("root\\Microsoft\\Windows\\Storage", "SELECT * FROM MSFT_PhysicalDisk")
 				orderby d.N("DeviceId")
 				select d).ToList();
 		}
 
-		private static string DiskKind(Row d)
+		internal static string DiskKind(Row d)
 		{
 			string text = Lookup(d.S("MediaType"), "3=HDD;4=SSD;5=SCM");
 			string text2 = Lookup(d.S("BusType"), "1=SCSI;3=ATA;7=USB;8=RAID;10=SAS;11=SATA;12=SD;13=MMC;17=NVMe;19=UFS");
@@ -539,7 +539,7 @@ namespace DeviceInfo
 			return section;
 		}
 
-		private static Section Board()
+		internal static Section Board()
 		{
 			Section section = new Section("\ue9f5", "اللوحة الأم والبايوس", "Motherboard & BIOS");
 			Row row = Wmi("Win32_BaseBoard").FirstOrDefault() ?? new Row();
@@ -618,7 +618,7 @@ namespace DeviceInfo
 			return section;
 		}
 
-		private static Section Battery()
+		internal static Section Battery()
 		{
 			Section section = new Section("\ue83f", "البطارية", "Battery");
 			List<Row> list = Wmi("Win32_Battery");

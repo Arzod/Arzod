@@ -79,6 +79,22 @@ namespace DeviceInfo
 				new string[2] { "\ue71d", "#FB7E93" }
 			},
 			{
+				"diag",
+				new string[2] { "\ue9d9", "#5DD68A" }
+			},
+			{
+				"setup",
+				new string[2] { "\ue7f8", "#A78BFA" }
+			},
+			{
+				"backup",
+				new string[2] { "\ue8f1", "#5AA9FF" }
+			},
+			{
+				"monitor",
+				new string[2] { "\ue9d2", "#5DD68A" }
+			},
+			{
 				"cmds",
 				new string[2] { "\ue756", "#2DD4BF" }
 			},

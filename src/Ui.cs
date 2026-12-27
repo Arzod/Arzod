@@ -28,7 +28,7 @@ using Microsoft.Win32;
 
 namespace DeviceInfo
 {
-	public class Ui
+	public partial class Ui
 	{
 		private class Owner : System.Windows.Forms.IWin32Window
 		{
@@ -143,7 +143,7 @@ namespace DeviceInfo
 
 		private bool loading;
 
-		private static readonly string[] PageNames = new string[11] { "PHome", "PInfo", "PInstall", "PHang", "PTools", "PNet", "PKeys", "PLinks", "PDisks", "PConvert", "PCommands" };
+		private static readonly string[] PageNames = new string[15] { "PHome", "PInfo", "PInstall", "PHang", "PTools", "PNet", "PKeys", "PLinks", "PDisks", "PConvert", "PCommands", "PDiag", "PBackup", "PMonitor", "PSetup" };
 
 		private readonly ObservableCollection<SetupVm> setups = new ObservableCollection<SetupVm>();
 
@@ -470,9 +470,27 @@ namespace DeviceInfo
 			});
 			list.Add(new NavVm
 			{
+				Title = T("فحص الجهاز وحالته", "Hardware check"),
+				Page = "PDiag",
+				Id = "diag"
+			});
+			list.Add(new NavVm
+			{
 				Title = T("تثبيت البرامج", "Install programs"),
 				Page = "PInstall",
 				Id = "install"
+			});
+			list.Add(new NavVm
+			{
+				Title = T("تجهيز جهاز جديد", "Set up a new computer"),
+				Page = "PSetup",
+				Id = "setup"
+			});
+			list.Add(new NavVm
+			{
+				Title = T("نسخ ملفات المستخدم", "Back up user files"),
+				Page = "PBackup",
+				Id = "backup"
 			});
 			list.Add(new NavVm
 			{
@@ -503,6 +521,12 @@ namespace DeviceInfo
 				Title = T("فحص الشبكة", "Network tests"),
 				Page = "PNet",
 				Id = "nettest"
+			});
+			list.Add(new NavVm
+			{
+				Title = T("مراقبة الاتصال", "Watch the connection"),
+				Page = "PMonitor",
+				Id = "monitor"
 			});
 			list.Add(new NavVm
 			{
@@ -747,6 +771,7 @@ namespace DeviceInfo
 		{
 			InitDisks();
 			InitConvert();
+			InitExtra();
 			F<System.Windows.Controls.ListBox>("Setups").ItemsSource = setups;
 			setups.CollectionChanged += delegate
 			{
@@ -938,6 +963,7 @@ namespace DeviceInfo
 			ShowTools();
 			ShowKeyRows();
 			BuildLinks();
+			ExtraLanguage();
 			foreach (ConvertVm convert in converts)
 			{
 				DescribeConvert(convert);
@@ -1004,6 +1030,7 @@ namespace DeviceInfo
 			{
 				BuildCommands();
 			}
+			ShowExtra();
 			if (page == "PKeys" && keys == null)
 			{
 				LoadKeys();
@@ -1040,7 +1067,7 @@ namespace DeviceInfo
 
 		private void RestartAsAdmin()
 		{
-			if (installing || toolBusy || cmdBusy || diskBusy || converting)
+			if (installing || toolBusy || cmdBusy || diskBusy || converting || backupBusy || setupBusy || watching)
 			{
 				Tell(T("انتظر حتى تنتهي العملية الحالية.", "Wait for the current operation to finish."));
 				return;
