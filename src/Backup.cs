@@ -307,7 +307,7 @@ namespace DeviceInfo
 			long size = items.Sum((BackupItem x) => x.Size);
 			if (free >= 0 && free < size + size / 50 + 104857600L)
 			{
-				return new Txt("المساحة لا تكفي. المطلوب \u202a" + Collector.Size(size) + "\u202c والفارغ \u202a" + Collector.Size(free) + "\u202c", "Not enough space. " + Collector.Size(size) + " needed, " + Collector.Size(free) + " free");
+				return new Txt("المساحة لا تكفي. المطلوب \u200e" + Collector.Size(size) + "\u200e والفارغ \u200e" + Collector.Size(free) + "\u200e", "Not enough space. " + Collector.Size(size) + " needed, " + Collector.Size(free) + " free");
 			}
 			if (format != null && format.StartsWith("FAT", StringComparison.OrdinalIgnoreCase) && items.Any((BackupItem x) => x.Largest > 4294967295L))
 			{

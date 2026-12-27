@@ -5,7 +5,6 @@ using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Text;
 
 namespace DeviceInfo
 {
@@ -22,6 +21,8 @@ namespace DeviceInfo
 		}
 
 		public readonly List<Cut> Cuts = new List<Cut>();
+
+		public DateTime Began;
 
 		public int Sent;
 
@@ -71,6 +72,10 @@ namespace DeviceInfo
 				firstMiss = null;
 				routerMissed = false;
 			}
+			if (Sent == 0)
+			{
+				Began = now;
+			}
 			last = now;
 			Sent++;
 			routerAnswers = routerAnswers || router.HasValue;
@@ -113,15 +118,42 @@ namespace DeviceInfo
 			return (int)t.TotalMinutes + (ar ? " دقيقة و " : " min ") + seconds % 60 + (ar ? " ثانية" : " s");
 		}
 
-		public string Csv(string target)
+		// The time of the last reading, which is when the watch ended.
+		public DateTime? Last
 		{
-			StringBuilder text = new StringBuilder("Target,From,To,Seconds,Cause\r\n");
-			foreach (Cut cut in Cuts)
+			get
 			{
-				DateTime to = cut.To ?? DateTime.Now;
-				text.Append(target).Append(',').Append(cut.From.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)).Append(',').Append(to.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)).Append(',').Append(((int)Math.Round((to - cut.From).TotalSeconds)).ToString(CultureInfo.InvariantCulture)).Append(',').Append(cut.Router ? "Router or cable" : "Internet provider or target").Append("\r\n");
+				return last;
 			}
-			return text.ToString();
+		}
+
+		public void Save(string path, string target, bool ar)
+		{
+			Func<DateTime, string> time = (DateTime d) => d.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+			DateTime end = last ?? DateTime.Now;
+			string title = ar ? "تقرير مراقبة الاتصال" : "Connection report";
+			ReportPages report = new ReportPages(ar);
+			report.Title(title, "IT Core  ·  " + time(DateTime.Now));
+			TimeSpan down = new TimeSpan(Cuts.Sum((Cut c) => ((c.To ?? end) - c.From).Ticks));
+			report.Banner((Cuts.Count == 0) ? (ar ? "لم يحدث أي انقطاع" : "No cuts") : (ar ? ("عدد الانقطاعات: " + Cuts.Count + "، ومجموع مدتها " + Span(down, ar)) : ("Cuts: " + Cuts.Count + ", " + Span(down, ar) + " in total")), (Cuts.Count == 0) ? Mark.Good : Mark.Bad);
+			report.Head(ar ? "الملخص" : "Summary");
+			report.Row(ar ? "العنوان المراقب" : "Address", target, Mark.None, null);
+			report.Row(ar ? "اسم الجهاز" : "Computer", Environment.MachineName, Mark.None, null);
+			report.Row(ar ? "البداية" : "Began", time(Began), Mark.None, null);
+			report.Row(ar ? "النهاية" : "Ended", time(end), Mark.None, null);
+			report.Row(ar ? "الفقد" : "Loss", ((Sent == 0) ? 0.0 : (100.0 * Lost / Sent)).ToString("0.0", CultureInfo.InvariantCulture) + "%  (" + Lost + " / " + Sent + ")", Mark.None, null);
+			report.Row(ar ? "متوسط الاستجابة" : "Average reply", Average + " ms", Mark.None, null);
+			report.Row(ar ? "الأبطأ" : "Slowest", Slowest + " ms", Mark.None, null);
+			if (Cuts.Count > 0)
+			{
+				report.Head(ar ? "الانقطاعات" : "Cuts");
+				report.Cells(true, ar ? "من" : "From", ar ? "إلى" : "To", ar ? "المدة" : "Length", ar ? "السبب" : "Cause");
+				foreach (Cut cut in Cuts)
+				{
+					report.Cells(false, time(cut.From), cut.To.HasValue ? time(cut.To.Value) : (ar ? "لم يعد حتى النهاية" : "Not back by the end"), Span((cut.To ?? end) - cut.From, ar), cut.Router ? (ar ? "الراوتر أو الكيبل" : "Router or cable") : (ar ? "الإنترنت أو العنوان" : "Internet or address"));
+				}
+			}
+			report.Save(path, title);
 		}
 
 		public static long? Ping(string host)

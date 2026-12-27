@@ -2142,7 +2142,7 @@ namespace DeviceInfo
 
 		private static string Ltr(string s)
 		{
-			return "\u202a" + s + "\u202c";
+			return "\u200e" + s + "\u200e";
 		}
 
 		private string KindName(Part p)

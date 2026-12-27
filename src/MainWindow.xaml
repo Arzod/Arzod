@@ -685,7 +685,7 @@
         </DockPanel>
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
           <Button x:Name="DiagRun" Style="{StaticResource Primary}" Margin="0,0,8,8" Tag="إعادة الفحص|Check again"/>
-          <Button x:Name="DiagReport" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="حفظ التقرير الشامل|Save the health report"/>
+          <Button x:Name="DiagReport" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="حفظ التقرير الشامل (PDF)|Save the health report (PDF)"/>
           <Button x:Name="DiagBig" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="البحث عن الملفات الكبيرة|Find large files"/>
           <Button x:Name="DiagRam" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="اختبار رام سريع|Quick memory test"/>
           <Button x:Name="DiagRamFull" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="اختبار رام كامل من ويندوز|Full Windows memory test"/>
@@ -722,7 +722,7 @@
           <TextBlock Tag="العنوان المراقب|Address to watch" VerticalAlignment="Center" Margin="0,0,8,8"/>
           <TextBox x:Name="WatchHost" Text="8.8.8.8" Width="190" FlowDirection="LeftToRight" Padding="8,7" Margin="0,0,8,8" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="Address"/>
           <Button x:Name="WatchStart" Style="{StaticResource Primary}" Margin="0,0,8,8"/>
-          <Button x:Name="WatchSave" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="حفظ السجل (Excel)|Save the log (Excel)"/>
+          <Button x:Name="WatchSave" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="حفظ السجل (PDF)|Save the log (PDF)"/>
         </WrapPanel>
         <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="18,14" Margin="0,4,0,12">
           <StackPanel>

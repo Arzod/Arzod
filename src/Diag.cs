@@ -552,7 +552,7 @@ namespace DeviceInfo
 				object ids;
 				string hardware = (device.TryGetValue("HardwareID", out ids) && ids is string[] && ((string[])ids).Length > 0) ? ((string[])ids)[0] : "";
 				Finding finding = check.Add(new Txt(name, name), new Txt(fault.Means.Ar + " (" + code + ")", fault.Means.En + " (" + code + ")"), Mark.Bad);
-				finding.Fix = (hardware == "") ? fault.Fix : new Txt(fault.Fix.Ar + "\n" + "للبحث عن التعريف: \u202a" + hardware + "\u202c", fault.Fix.En + "\nTo search for the driver: " + hardware);
+				finding.Fix = (hardware == "") ? fault.Fix : new Txt(fault.Fix.Ar + "\n" + "للبحث عن التعريف: \u200e" + hardware + "\u200e", fault.Fix.En + "\nTo search for the driver: " + hardware);
 				finding.Action = fault.Action;
 			}
 			if (check.Worst != Mark.Bad)
@@ -628,8 +628,8 @@ namespace DeviceInfo
 						continue;
 					}
 					double free = drive.TotalFreeSpace * 100.0 / drive.TotalSize;
-					string name = "\u202a" + drive.Name.TrimEnd('\\') + "\u202c";
-					Finding finding = check.Add(new Txt("القرص " + name, "Drive " + name), new Txt("مستخدم " + (100.0 - free).ToString("0", Inv) + "%، والفارغ \u202a" + Collector.Size(drive.TotalFreeSpace) + "\u202c من \u202a" + Collector.Size(drive.TotalSize) + "\u202c", (100.0 - free).ToString("0", Inv) + "% used, " + Collector.Size(drive.TotalFreeSpace) + " free of " + Collector.Size(drive.TotalSize)), Low(free, 15.0, 7.0));
+					string name = "\u200e" + drive.Name.TrimEnd('\\') + "\u200e";
+					Finding finding = check.Add(new Txt("القرص " + name, "Drive " + name), new Txt("مستخدم \u200e" + (100.0 - free).ToString("0", Inv) + "%\u200e، والفارغ \u200e" + Collector.Size(drive.TotalFreeSpace) + "\u200e من \u200e" + Collector.Size(drive.TotalSize) + "\u200e", (100.0 - free).ToString("0", Inv) + "% used, " + Collector.Size(drive.TotalFreeSpace) + " free of " + Collector.Size(drive.TotalSize)), Low(free, 15.0, 7.0));
 					if (finding.Mark != Mark.Good)
 					{
 						finding.Fix = new Txt("نظّف الملفات المؤقتة، وابحث عن الملفات الكبيرة بالزر في الأسفل.", "Clean temporary files, and look for large files with the button below.");
@@ -681,7 +681,7 @@ namespace DeviceInfo
 				DateTime last = group.Max((KeyValuePair<DateTime, uint> x) => x.Key);
 				string code = "0x" + group.Key.ToString("X", Inv);
 				string date = last.ToString("yyyy-MM-dd HH:mm", Inv);
-				Finding finding = check.Add(new Txt("الرمز \u202a" + code + "\u202c", "Code " + code), new Txt(fault.Means.Ar + "، " + group.Count() + " مرة، آخرها \u202a" + date + "\u202c", fault.Means.En + ", " + group.Count() + " times, last " + date), ((DateTime.Now - last).TotalDays <= 14.0) ? Mark.Bad : Mark.Warn);
+				Finding finding = check.Add(new Txt("الرمز \u200e" + code + "\u200e", "Code " + code), new Txt(fault.Means.Ar + "، " + group.Count() + " مرة، آخرها \u200e" + date + "\u200e", fault.Means.En + ", " + group.Count() + " times, last " + date), ((DateTime.Now - last).TotalDays <= 14.0) ? Mark.Bad : Mark.Warn);
 				finding.Fix = fault.Fix;
 				finding.Action = fault.Action;
 			}
@@ -756,7 +756,7 @@ namespace DeviceInfo
 				text = (text.Length > 220) ? (text.Substring(0, 220) + "…") : text;
 				bool harmless = fault != null && error.Provider.EndsWith("DistributedCOM", StringComparison.OrdinalIgnoreCase);
 				string times = " (" + error.Count.ToString(Inv) + ")";
-				Finding finding = check.Add(new Txt("\u202a" + name + "\u202c", name), (fault != null) ? new Txt(fault.Means.Ar + times, fault.Means.En + times) : new Txt("خطأ متكرر" + times, "Logged error" + times), harmless ? Mark.None : Mark.Warn);
+				Finding finding = check.Add(new Txt("\u200e" + name + "\u200e", name), (fault != null) ? new Txt(fault.Means.Ar + times, fault.Means.En + times) : new Txt("خطأ متكرر" + times, "Logged error" + times), harmless ? Mark.None : Mark.Warn);
 				finding.Fix = (fault != null) ? fault.Fix : new Txt("لا يوجد حل محفوظ له. ابحث عن الاسم والرقم مع النص التالي.", "No saved fix. Search for the name and number with this text.");
 				if (text != "" && !harmless)
 				{

@@ -364,13 +364,13 @@ namespace DeviceInfo
 			return new Border { Style = (Style)win.Resources["Card"], Padding = new Thickness(18.0, 13.0, 18.0, 8.0), Margin = new Thickness(0.0, 0.0, 0.0, 12.0), Child = body };
 		}
 
-		// English text on the Arabic page reads left to right but stays on the right side.
+		// English text on the Arabic page reads left to right but starts at the right side.
 		private void PointText(TextBlock block)
 		{
 			if (!block.Text.Any((char c) => c >= '\u0600' && c <= '\u06ff'))
 			{
 				block.FlowDirection = FlowDirection.LeftToRight;
-				block.TextAlignment = ar ? TextAlignment.Right : TextAlignment.Left;
+				block.HorizontalAlignment = HorizontalAlignment.Left;
 			}
 		}
 
@@ -474,7 +474,7 @@ namespace DeviceInfo
 			}
 			ramCheck = new Check("ram", "Memory (RAM)", "نتيجة اختبار الرام السريع", "Quick memory test result");
 			string tested = Collector.Size(test.Tested);
-			Finding finding = ramCheck.Add(new Txt("النتيجة", "Result"), (test.Errors == 0) ? new Txt("بدون أخطاء في \u202a" + tested + "\u202c من الذاكرة الفارغة", "No errors in " + tested + " of free memory") : new Txt("وُجدت أخطاء: " + test.Errors, "Errors found: " + test.Errors), (test.Errors == 0) ? Mark.Good : Mark.Bad);
+			Finding finding = ramCheck.Add(new Txt("النتيجة", "Result"), (test.Errors == 0) ? new Txt("بدون أخطاء في \u200e" + tested + "\u200e من الذاكرة الفارغة", "No errors in " + tested + " of free memory") : new Txt("وُجدت أخطاء: " + test.Errors, "Errors found: " + test.Errors), (test.Errors == 0) ? Mark.Good : Mark.Bad);
 			finding.Fix = (test.Errors == 0) ? new Txt("الاختبار السريع يفحص الجزء الفارغ فقط. إن استمرت الأعطال شغّل الاختبار الكامل من ويندوز.", "The quick test covers only free memory. If faults go on, run the full Windows test.") : new Txt("جرّب كل قطعة رام وحدها وبدّل التالفة.", "Try each stick alone and replace the faulty one.");
 			finding.Action = "mdsched.exe";
 			DrawDiag();
@@ -524,7 +524,7 @@ namespace DeviceInfo
 				Tell(error);
 				return;
 			}
-			string shown = "\u202a" + drive.TrimEnd('\\') + "\u202c";
+			string shown = "\u200e" + drive.TrimEnd('\\') + "\u200e";
 			bigCheck = new Check("big", "disks", "الأكبر حجماً في " + shown + (scan.Stop ? " (نتيجة جزئية)" : ""), "Largest on " + shown + (scan.Stop ? " (partial)" : ""));
 			AddBig(T("مجلد", "Folder"), scan.Folders.Take(12));
 			AddBig(T("ملف", "File"), scan.Files.Take(25));
@@ -544,7 +544,7 @@ namespace DeviceInfo
 		{
 			foreach (KeyValuePair<string, long> item in items)
 			{
-				string size = kind + "  \u202a" + Collector.Size(item.Value) + "\u202c";
+				string size = kind + "  \u200e" + Collector.Size(item.Value) + "\u200e";
 				Finding finding = bigCheck.Add(size, size, item.Key, Mark.None);
 				Txt note = BigFiles.Note(item.Key);
 				finding.Fix = (note.En == "") ? null : note;
@@ -555,22 +555,51 @@ namespace DeviceInfo
 
 		private void SaveHealthReport()
 		{
+			SavePdf((Hiding ? "Health" : ("Health_" + Environment.MachineName)) + "_" + DateTime.Now.ToString("yyyy-MM-dd_HHmm", CultureInfo.InvariantCulture), delegate(string path)
+			{
+				HealthReport.Save(path, AllChecks(), data.FirstOrDefault(), ar, Hiding);
+			});
+		}
+
+		private async void SavePdf(string name, Action<string> save)
+		{
 			Microsoft.Win32.SaveFileDialog dialog = new Microsoft.Win32.SaveFileDialog();
-			dialog.FileName = (Hiding ? "Health" : ("Health_" + Environment.MachineName)) + "_" + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".html";
-			dialog.Filter = T("صفحة تقرير", "Report page") + " (*.html)|*.html";
+			dialog.FileName = name + ".pdf";
+			dialog.DefaultExt = ".pdf";
+			dialog.Filter = "PDF (*.pdf)|*.pdf";
 			dialog.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
 			if (dialog.ShowDialog(win) != true)
 			{
 				return;
 			}
+			string path = dialog.FileName;
 			try
 			{
-				File.WriteAllText(dialog.FileName, HealthReport.Build(AllChecks(), data.FirstOrDefault(), ar, Hiding), new UTF8Encoding(true));
-				Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
+				System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+				save(path);
 			}
 			catch (Exception ex)
 			{
-				Tell(T("لم يتم حفظ الملف. جرّب مكاناً آخر.", "The file was not saved. Try another location.") + "\n\n" + ex.Message);
+				System.Windows.Input.Mouse.OverrideCursor = null;
+				Tell(T("لم يتم حفظ الملف. جرّب مكاناً آخر، وأغلق الملف إن كان مفتوحاً.", "The file was not saved. Try another location, and close the file if it is open.") + "\n\n" + ex.Message);
+				return;
+			}
+			System.Windows.Input.Mouse.OverrideCursor = null;
+			// Protection software may take a new file away a moment after it is written.
+			await Task.Delay(1200);
+			if (!File.Exists(path))
+			{
+				Tell(T("حُفظ الملف ثم اختفى من مكانه. غالباً حذفه أو نقله برنامج الحماية في الجهاز. راجع سجل الحماية أو جرّب مكاناً آخر.", "The file was saved and then disappeared. Protection software on this computer probably removed or moved it. Check its history, or try another location."));
+				return;
+			}
+			try
+			{
+				Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+			}
+			catch (Exception)
+			{
+				// No program opens PDF files here; show where the file is instead.
+				Act("explorer.exe /select,\"" + path + "\"");
 			}
 		}
 
@@ -661,7 +690,7 @@ namespace DeviceInfo
 
 		private void SayBackupTotal()
 		{
-			SayBackup(T("المحدد: ", "Selected: ") + "\u202a" + SizeText(backupItems.Where((BackupItem x) => x.Picked).Sum((BackupItem x) => x.Size)) + "\u202c", Green);
+			SayBackup(T("المحدد: ", "Selected: ") + "\u200e" + SizeText(backupItems.Where((BackupItem x) => x.Picked).Sum((BackupItem x) => x.Size)) + "\u200e", Green);
 		}
 
 		private void DrawBackupItems()
@@ -672,8 +701,8 @@ namespace DeviceInfo
 			{
 				BackupItem one = item;
 				StackPanel text = new StackPanel { Margin = new Thickness(8.0, 0.0, 0.0, 0.0) };
-				text.Children.Add(new TextBlock { Text = one.Title.Get(ar) + "  ·  \u202a" + SizeText(one.Size) + "\u202c  ·  " + one.Files.ToString("N0", CultureInfo.InvariantCulture) + T(" ملف", " files"), FontWeight = FontWeights.SemiBold });
-				text.Children.Add(new TextBlock { Text = "\u202a" + one.Source + "\u202c", Foreground = Theme.B("Muted"), FontSize = 12.0, TextWrapping = TextWrapping.Wrap });
+				text.Children.Add(new TextBlock { Text = one.Title.Get(ar) + "  ·  \u200e" + SizeText(one.Size) + "\u200e  ·  " + one.Files.ToString("N0", CultureInfo.InvariantCulture) + T(" ملف", " files"), FontWeight = FontWeights.SemiBold });
+				text.Children.Add(new TextBlock { Text = "\u200e" + one.Source + "\u200e", Foreground = Theme.B("Muted"), FontSize = 12.0, TextWrapping = TextWrapping.Wrap });
 				CheckBox box = new CheckBox { Content = text, IsChecked = one.Picked, IsEnabled = !backupBusy, Foreground = Theme.B("Ink"), Margin = new Thickness(0.0, 5.0, 0.0, 5.0) };
 				AutomationProperties.SetName(box, one.Title.Get(ar));
 				box.Click += delegate
@@ -822,14 +851,14 @@ namespace DeviceInfo
 			});
 			F<Button>("BackupStart").IsEnabled = true;
 			string folder = Path.Combine(place, "ITCore_Backup_" + Environment.MachineName + "_" + profile.Name + "_" + DateTime.Now.ToString("yyyy-MM-dd_HHmm", CultureInfo.InvariantCulture));
-			string text = T("سيُنسخ إلى:\n", "The backup goes to:\n") + "\u202a" + folder + "\u202c";
+			string text = T("سيُنسخ إلى:\n", "The backup goes to:\n") + "\u200e" + folder + "\u200e";
 			if (same)
 			{
 				text += "\n\n" + T("⚠ هذا القسم على نفس قرص ويندوز. إن حذفت كل الأقسام عند الفورمات ستضيع النسخة.", "⚠ This is on the same disk as Windows. If you delete every partition when reinstalling, the backup is lost.");
 			}
 			if (left.Count > 0)
 			{
-				text += "\n\n" + T("مجلدات أخرى لن تُنسخ. أضفها إن كانت مهمة:\n", "Other folders that are not copied. Add them if they matter:\n") + string.Join("\n", left.Take(10).Select((string x) => "\u202a" + x + "\u202c")) + ((left.Count > 10) ? "\n…" : "");
+				text += "\n\n" + T("مجلدات أخرى لن تُنسخ. أضفها إن كانت مهمة:\n", "Other folders that are not copied. Add them if they matter:\n") + string.Join("\n", left.Take(10).Select((string x) => "\u200e" + x + "\u200e")) + ((left.Count > 10) ? "\n…" : "");
 			}
 			if (!Ask(text + "\n\n" + T("أغلق برامج المستخدم قبل البدء. هل تريد المتابعة؟", "Close the user's programs first. Continue?")))
 			{
@@ -875,7 +904,7 @@ namespace DeviceInfo
 				Tell(T("لا توجد نسخة من IT Core في هذا المجلد.", "There is no IT Core backup in this folder."));
 				return;
 			}
-			string text = T("ستُرجع هذه الملفات إلى المستخدم ", "These go back to the user ") + "«" + profile.Name + "»:\n" + string.Join("\n", items.Select((BackupItem x) => "• " + x.Name + ((x.Kind == "Extra") ? ("  \u202a← " + x.Source + "\u202c") : ""))) + "\n\n" + T("إذا وُجد ملف بنفس الاسم وكان أحدث فلن يُستبدل، والأقدم يُستبدل. النسخة نفسها لا تُحذف.", "A newer file with the same name is kept; an older one is replaced. The backup itself is not deleted.");
+			string text = T("ستُرجع هذه الملفات إلى المستخدم ", "These go back to the user ") + "«" + profile.Name + "»:\n" + string.Join("\n", items.Select((BackupItem x) => "• " + x.Name + ((x.Kind == "Extra") ? ("  \u200e← " + x.Source + "\u200e") : ""))) + "\n\n" + T("إذا وُجد ملف بنفس الاسم وكان أحدث فلن يُستبدل، والأقدم يُستبدل. النسخة نفسها لا تُحذف.", "A newer file with the same name is kept; an older one is replaced. The backup itself is not deleted.");
 			if (!complete)
 			{
 				text = T("⚠ هذه النسخة لم تكتمل عند إنشائها.", "⚠ This backup was not finished when it was made.") + "\n\n" + text;
@@ -955,21 +984,21 @@ namespace DeviceInfo
 			}
 			else
 			{
-				state.Text = watchNow.HasValue ? (T("متصل", "Connected") + "  \u202a" + watchNow + " ms\u202c") : ((watch.Sent == 0) ? T("جارٍ البدء…", "Starting…") : T("لا يوجد رد…", "No answer…"));
+				state.Text = watchNow.HasValue ? (T("متصل", "Connected") + "  \u200e" + watchNow + " ms\u200e") : ((watch.Sent == 0) ? T("جارٍ البدء…", "Starting…") : T("لا يوجد رد…", "No answer…"));
 				state.Foreground = watchNow.HasValue ? Green : Theme.B("Warn");
 			}
 			F<TextBlock>("WatchNumbers").Text = (watch.Sent == 0) ? "" : string.Join("   ·   ", new string[5]
 			{
-				T("بدأت: ", "Began: ") + "\u202a" + watchBegan.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "\u202c",
-				T("الفقد: ", "Loss: ") + (100.0 * watch.Lost / watch.Sent).ToString("0.0", CultureInfo.InvariantCulture) + "%",
-				T("متوسط الاستجابة: ", "Average: ") + "\u202a" + watch.Average + " ms\u202c",
-				T("الأبطأ: ", "Slowest: ") + "\u202a" + watch.Slowest + " ms\u202c",
+				T("بدأت: ", "Began: ") + "\u200e" + watchBegan.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "\u200e",
+				T("الفقد: ", "Loss: ") + "\u200e" + (100.0 * watch.Lost / watch.Sent).ToString("0.0", CultureInfo.InvariantCulture) + "%\u200e",
+				T("متوسط الاستجابة: ", "Average: ") + "\u200e" + watch.Average + " ms\u200e",
+				T("الأبطأ: ", "Slowest: ") + "\u200e" + watch.Slowest + " ms\u200e",
 				T("عدد الانقطاعات: ", "Cuts: ") + watch.Cuts.Count
 			});
 			StringBuilder text = new StringBuilder();
 			foreach (Watch.Cut cut in Enumerable.Reverse(watch.Cuts).Take(500))
 			{
-				text.Append("\u202a").Append(cut.From.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)).Append("\u202c   ").Append(cut.To.HasValue ? (T("المدة ", "for ") + Watch.Span(cut.To.Value - cut.From, ar)) : T("مستمر", "still cut")).Append("   ").Append(cut.Router ? T("الراوتر أو الكيبل", "router or cable") : T("الإنترنت أو العنوان", "internet or address")).Append("\r\n");
+				text.Append("\u200e").Append(cut.From.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)).Append("\u200e   ").Append(cut.To.HasValue ? (T("المدة ", "for ") + Watch.Span(cut.To.Value - cut.From, ar)) : T("مستمر", "still cut")).Append("   ").Append(cut.Router ? T("الراوتر أو الكيبل", "router or cable") : T("الإنترنت أو العنوان", "internet or address")).Append("\r\n");
 			}
 			string log = (text.Length > 0) ? text.ToString() : ((watch.Sent > 0) ? T("لم يحدث أي انقطاع", "No cuts so far") : "");
 			TextBox box = F<TextBox>("WatchLog");
@@ -981,21 +1010,10 @@ namespace DeviceInfo
 
 		private void SaveWatch()
 		{
-			Microsoft.Win32.SaveFileDialog dialog = new Microsoft.Win32.SaveFileDialog();
-			dialog.FileName = "Connection_" + DateTime.Now.ToString("yyyy-MM-dd_HHmm", CultureInfo.InvariantCulture) + ".csv";
-			dialog.Filter = "Excel (*.csv)|*.csv";
-			dialog.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-			if (dialog.ShowDialog(win) == true)
+			SavePdf("Connection_" + DateTime.Now.ToString("yyyy-MM-dd_HHmm", CultureInfo.InvariantCulture), delegate(string path)
 			{
-				try
-				{
-					File.WriteAllText(dialog.FileName, watch.Csv(watchTarget), new UTF8Encoding(true));
-				}
-				catch (Exception ex)
-				{
-					Tell(T("لم يتم حفظ الملف. جرّب مكاناً آخر.", "The file was not saved. Try another location.") + "\n\n" + ex.Message);
-				}
-			}
+				watch.Save(path, watchTarget, ar);
+			});
 		}
 
 		// ---- Setting up a computer ----
