@@ -115,7 +115,9 @@ namespace DeviceInfo
 			{
 				return seconds + (ar ? " ثانية" : " s");
 			}
-			return (int)t.TotalMinutes + (ar ? " دقيقة و " : " min ") + seconds % 60 + (ar ? " ثانية" : " s");
+			// Worked out from the rounded seconds: 59.6 s is one minute, not "0 min 0 s".
+			string text = seconds / 60 % 60 + (ar ? " دقيقة و " : " min ") + seconds % 60 + (ar ? " ثانية" : " s");
+			return (seconds < 3600) ? text : (seconds / 3600 + (ar ? " ساعة و " : " h ") + text);
 		}
 
 		// The time of the last reading, which is when the watch ended.
@@ -134,7 +136,7 @@ namespace DeviceInfo
 			string title = ar ? "تقرير مراقبة الاتصال" : "Connection report";
 			ReportPages report = new ReportPages(ar);
 			report.Title(title, "IT Core  ·  " + time(DateTime.Now));
-			TimeSpan down = new TimeSpan(Cuts.Sum((Cut c) => ((c.To ?? end) - c.From).Ticks));
+			TimeSpan down = TimeSpan.FromSeconds(Cuts.Sum((Cut c) => Math.Round(((c.To ?? end) - c.From).TotalSeconds)));
 			report.Banner((Cuts.Count == 0) ? (ar ? "لم يحدث أي انقطاع" : "No cuts") : (ar ? ("عدد الانقطاعات: " + Cuts.Count + "، ومجموع مدتها " + Span(down, ar)) : ("Cuts: " + Cuts.Count + ", " + Span(down, ar) + " in total")), (Cuts.Count == 0) ? Mark.Good : Mark.Bad);
 			report.Head(ar ? "الملخص" : "Summary");
 			report.Row(ar ? "العنوان المراقب" : "Address", target, Mark.None, null);
