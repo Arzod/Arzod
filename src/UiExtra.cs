@@ -121,6 +121,7 @@ namespace DeviceInfo
 					Act("shutdown.exe /r /t 5");
 				}
 			});
+			InitRemote();
 			win.Closing += delegate(object o, CancelEventArgs e)
 			{
 				if (backupBusy || setupBusy)
@@ -146,6 +147,7 @@ namespace DeviceInfo
 			DrawDiag();
 			DrawBackupItems();
 			DrawWatch();
+			DrawRemote();
 			FillZones();
 		}
 
@@ -158,6 +160,10 @@ namespace DeviceInfo
 			if (page == "PBackup" && !backupLoaded)
 			{
 				LoadProfiles();
+			}
+			if (page == "PRemote")
+			{
+				DrawRemote();
 			}
 			if (page == "PSetup" && F<TextBox>("SetupName").Text == "")
 			{

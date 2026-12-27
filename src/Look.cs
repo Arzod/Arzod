@@ -95,6 +95,10 @@ namespace DeviceInfo
 				new string[2] { "\ue9d2", "#5DD68A" }
 			},
 			{
+				"remote",
+				new string[2] { "\ue8af", "#FB7E93" }
+			},
+			{
 				"cmds",
 				new string[2] { "\ue756", "#2DD4BF" }
 			},

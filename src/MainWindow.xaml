@@ -266,8 +266,8 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
-            <Border Background="Transparent" Padding="0,1.5">
-              <Border x:Name="B" Width="46" Height="36" CornerRadius="11" Background="Transparent" BorderThickness="1.5" BorderBrush="Transparent">
+            <Border Background="Transparent" Padding="0,1">
+              <Border x:Name="B" Width="46" Height="34" CornerRadius="11" Background="Transparent" BorderThickness="1.5" BorderBrush="Transparent">
                 <TextBlock Text="{Binding Icon}" Foreground="{Binding Hue}" FontFamily="{StaticResource Glyphs}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
             </Border>
@@ -757,6 +757,34 @@
           <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,12"><StackPanel>
             <TextBlock FontWeight="SemiBold" Tag="4. البرامج، ثم إعادة التشغيل|4. Programs, then restart" Margin="0,0,0,10"/>
             <WrapPanel><Button x:Name="SetupInstall" Style="{StaticResource Btn}" Margin="0,0,8,4" Tag="تثبيت البرامج من قائمة|Install programs from a list"/><Button x:Name="SetupUpdate" Style="{StaticResource Btn}" Margin="0,0,8,4" Tag="تحديثات ويندوز|Windows Update"/><Button x:Name="SetupRestart" Style="{StaticResource Btn}" Margin="0,0,0,4" Tag="إعادة التشغيل|Restart"/></WrapPanel>
+          </StackPanel></Border>
+        </StackPanel></ScrollViewer>
+      </DockPanel>
+
+      <DockPanel x:Name="PRemote" Visibility="Collapsed">
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Tag="ادخل إلى جهاز آخر وتحكم به بعد موافقة صاحبه. يجب فتح هذه الصفحة في الجهازين، وأن يكونا على نفس الشبكة أو VPN. الاتصال مشفّر.|Enter and control another computer after its user agrees. Both need this page open, on the same network or VPN. The connection is encrypted."/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+          <Border Style="{StaticResource Card}" Padding="20,16" Margin="0,0,0,14"><StackPanel>
+            <TextBlock FontSize="17" FontWeight="SemiBold" Tag="أنا المهندس: الدخول إلى جهاز العميل|I am the engineer: enter a user's computer" Margin="0,0,0,12"/>
+            <WrapPanel>
+              <TextBlock Tag="رقم IP لجهاز العميل|The user's IP address" VerticalAlignment="Center" Margin="0,0,10,8"/>
+              <TextBox x:Name="RemoteIp" Width="200" FlowDirection="LeftToRight" Padding="8,7" Margin="0,0,8,8" MaxLength="15" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="IP address"/>
+              <Button x:Name="RemoteEnter" Style="{StaticResource Primary}" Margin="0,0,8,8" Tag="دخول|Enter"/>
+              <Button x:Name="RemoteCancel" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="إلغاء الطلب|Cancel" Visibility="Collapsed"/>
+            </WrapPanel>
+            <TextBlock x:Name="RemoteStatus" TextWrapping="Wrap" FontWeight="SemiBold" LineHeight="23" MinHeight="23" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="RemoteCode" FontSize="32" FontWeight="Bold" FlowDirection="LeftToRight" HorizontalAlignment="Left" Foreground="{DynamicResource Accent}"/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}" Padding="20,16"><StackPanel>
+            <TextBlock FontSize="17" FontWeight="SemiBold" Tag="أنا العميل: السماح لمهندس بالدخول إلى جهازي|I need help: let an engineer into this computer" Margin="0,0,0,12"/>
+            <TextBlock Foreground="{DynamicResource Muted}" Tag="رقم IP لهذا الجهاز، أعطه للمهندس|This computer's IP address, for the engineer"/>
+            <TextBlock x:Name="RemoteMine" FontSize="26" FontWeight="SemiBold" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="Wrap" Margin="0,4,0,12"/>
+            <WrapPanel><Button x:Name="RemoteAccept" Style="{StaticResource Primary}" Margin="0,0,8,8"/></WrapPanel>
+            <TextBlock x:Name="RemoteHostStatus" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
+            <WrapPanel x:Name="RemoteAdminBox" Margin="0,14,0,0">
+              <TextBlock TextWrapping="Wrap" MaxWidth="620" VerticalAlignment="Center" Foreground="{DynamicResource Warn}" Margin="0,0,12,8" Tag="افتح البرنامج كمسؤول ليفتح جدار الحماية تلقائياً، وليستطيع المهندس التحكم بالبرامج التي تعمل كمسؤول.|Reopen as administrator, so the firewall lets requests in and the engineer can control programs that run as administrator."/>
+              <Button x:Name="RemoteAdmin" Style="{StaticResource Btn}" Margin="0,0,0,8" Tag="فتح كمسؤول|Reopen as administrator"/>
+            </WrapPanel>
           </StackPanel></Border>
         </StackPanel></ScrollViewer>
       </DockPanel>

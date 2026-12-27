@@ -143,7 +143,7 @@ namespace DeviceInfo
 
 		private bool loading;
 
-		private static readonly string[] PageNames = new string[15] { "PHome", "PInfo", "PInstall", "PHang", "PTools", "PNet", "PKeys", "PLinks", "PDisks", "PConvert", "PCommands", "PDiag", "PBackup", "PMonitor", "PSetup" };
+		private static readonly string[] PageNames = new string[16] { "PHome", "PInfo", "PInstall", "PHang", "PTools", "PNet", "PKeys", "PLinks", "PDisks", "PConvert", "PCommands", "PDiag", "PBackup", "PMonitor", "PSetup", "PRemote" };
 
 		private readonly ObservableCollection<SetupVm> setups = new ObservableCollection<SetupVm>();
 
@@ -485,6 +485,12 @@ namespace DeviceInfo
 				Title = T("تجهيز جهاز جديد", "Set up a new computer"),
 				Page = "PSetup",
 				Id = "setup"
+			});
+			list.Add(new NavVm
+			{
+				Title = T("الدعم عن بُعد", "Remote support"),
+				Page = "PRemote",
+				Id = "remote"
 			});
 			list.Add(new NavVm
 			{
@@ -1067,7 +1073,7 @@ namespace DeviceInfo
 
 		private void RestartAsAdmin()
 		{
-			if (installing || toolBusy || cmdBusy || diskBusy || converting || backupBusy || setupBusy || watching)
+			if (installing || toolBusy || cmdBusy || diskBusy || converting || backupBusy || setupBusy || watching || visitor != null || helper != null)
 			{
 				Tell(T("انتظر حتى تنتهي العملية الحالية.", "Wait for the current operation to finish."));
 				return;
