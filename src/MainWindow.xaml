@@ -663,6 +663,21 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,0,2"><StackPanel x:Name="DiskList"/></ScrollViewer>
       </DockPanel>
 
+      <DockPanel x:Name="PCommands" Visibility="Collapsed">
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Tag="اضغط على أي زر لتنفيذ الأمر، وستظهر النتيجة في الأسفل.|Press a button to run its command. The result appears below."/>
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Height="270" Margin="0,14,0,0">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="14,10,14,2">
+              <Button x:Name="CmdCopy" DockPanel.Dock="Right" Style="{StaticResource Btn}" Tag="نسخ النتيجة|Copy result"/>
+              <Button x:Name="CmdStop" DockPanel.Dock="Right" Style="{StaticResource Btn}" Tag="إيقاف|Stop" Margin="0,0,8,0" Visibility="Collapsed"/>
+              <TextBlock x:Name="CmdStatus" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
+            <TextBox x:Name="CmdLog" Style="{StaticResource Log}" FlowDirection="LeftToRight" FontFamily="Consolas, Courier New" FontSize="12.5" TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto"/>
+          </DockPanel>
+        </Border>
+        <ScrollViewer x:Name="CmdScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="CmdList"/></ScrollViewer>
+      </DockPanel>
+
       <DockPanel x:Name="PLinks" Visibility="Collapsed">
         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Tag="افتح أدوات ويندوز الإدارية بضغطة واحدة.|Open Windows admin tools with one click."/>
         <ScrollViewer VerticalScrollBarVisibility="Auto"><WrapPanel x:Name="Links"/></ScrollViewer>

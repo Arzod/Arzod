@@ -244,16 +244,15 @@ namespace DeviceInfo
 			Row row3 = Wmi("Win32_OperatingSystem").FirstOrDefault() ?? new Row();
 			List<Row> list = Wmi("Win32_PhysicalMemory");
 			section.Add("اسم الجهاز", "Computer name", Environment.MachineName, true);
+			// The signed-in user, even when IT Core runs as another administrator.
+			string user = row.S("UserName");
+			section.Add("اسم المستخدم", "User name", (user != "") ? user : Environment.UserName, true);
 			section.Add("الشركة المصنعة", "Manufacturer", Real(row.S("Manufacturer")));
 			section.Add("الموديل", "Model", Real(row.S("Model")));
-			string text = Real(row.S("SystemFamily"));
-			if (text != row.S("Model"))
-			{
-				section.Add("العائلة", "Family", text);
-			}
-			section.Add("النوع", "Type", (row.S("PCSystemType") == "2") ? new Txt("كمبيوتر محمول (لابتوب)", "Laptop") : new Txt("كمبيوتر مكتبي", "Desktop"));
 			section.Add("الرقم التسلسلي", "Serial number", Real(row2.S("SerialNumber")), true);
 			section.Add("نظام التشغيل", "Operating system", (row3.S("Caption") + " " + Reg("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "DisplayVersion")).Trim());
+			section.Add("معرف المنتج", "Product ID", row3.S("SerialNumber"), true);
+			AddUptime(section, Date(row3.S("LastBootUpTime")));
 			foreach (Row item in Wmi("Win32_Processor"))
 			{
 				section.Add("المعالج", "Processor", CleanName(item.S("Name")));
@@ -265,15 +264,57 @@ namespace DeviceInfo
 			}
 			string text2 = ((list.Count > 0) ? RamType(list[0].S("SMBIOSMemoryType")) : "");
 			section.Add("الذاكرة (RAM)", "Memory (RAM)", (Size(num) + " " + text2).Trim());
-			foreach (Row item2 in Wmi("Win32_VideoController"))
-			{
-				section.Add("كرت الشاشة", "Graphics", item2.S("Name"));
-			}
 			foreach (Row item3 in PhysicalDisks())
 			{
 				section.Add("قرص التخزين", "Storage", (Size(item3.N("Size")) + " " + DiskKind(item3)).Trim() + " - " + item3.S("FriendlyName"));
 			}
+			AddAddresses(section);
 			return section;
+		}
+
+		private static void AddUptime(Section section, DateTime? boot)
+		{
+			if (boot.HasValue)
+			{
+				TimeSpan timeSpan = DateTime.Now - boot.Value;
+				section.Add("مدة التشغيل", "Uptime", new Txt(string.Format(Inv, "{0} يوم و {1} ساعة و {2} دقيقة", (int)timeSpan.TotalDays, timeSpan.Hours, timeSpan.Minutes), string.Format(Inv, "{0}d {1}h {2}m", (int)timeSpan.TotalDays, timeSpan.Hours, timeSpan.Minutes)));
+			}
+		}
+
+		// MAC and IPv4 of the connection in use: the connected adapter that has a router comes first.
+		private static void AddAddresses(Section section)
+		{
+			try
+			{
+				NetworkInterface adapter = (from x in NetworkInterface.GetAllNetworkInterfaces()
+					where x.OperationalStatus == OperationalStatus.Up && x.NetworkInterfaceType != NetworkInterfaceType.Loopback && x.NetworkInterfaceType != NetworkInterfaceType.Tunnel && IPv4(x).Any()
+					orderby x.GetIPProperties().GatewayAddresses.Any((GatewayIPAddressInformation g) => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)) ? 0 : 1
+					select x).FirstOrDefault();
+				if (adapter == null)
+				{
+					NetworkInterface offline = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault((NetworkInterface x) => (x.NetworkInterfaceType == NetworkInterfaceType.Ethernet || x.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) && x.GetPhysicalAddress().GetAddressBytes().Length == 6);
+					section.Add("عنوان MAC", "MAC address", (offline == null) ? "" : Mac(offline), true);
+					section.Add("عنوان IPv4", "IPv4 address", new Txt("غير متصل بالشبكة", "Not connected"));
+					return;
+				}
+				section.Add("عنوان MAC", "MAC address", Mac(adapter), true);
+				section.Add("عنوان IPv4", "IPv4 address", string.Join(", ", IPv4(adapter)), true);
+			}
+			catch (NetworkInformationException)
+			{
+			}
+		}
+
+		private static string Mac(NetworkInterface adapter)
+		{
+			return string.Join("-", adapter.GetPhysicalAddress().GetAddressBytes().Select((byte b) => b.ToString("X2")));
+		}
+
+		private static List<string> IPv4(NetworkInterface adapter)
+		{
+			return (from a in adapter.GetIPProperties().UnicastAddresses
+				where a.Address.AddressFamily == AddressFamily.InterNetwork
+				select a.Address.ToString()).ToList();
 		}
 
 		private static Section Windows()
@@ -288,11 +329,7 @@ namespace DeviceInfo
 			section.Add("تاريخ التثبيت", "Installed on", Fmt(Date(row.S("InstallDate")), true));
 			DateTime? d = Date(row.S("LastBootUpTime"));
 			section.Add("آخر تشغيل", "Last boot", Fmt(d, true));
-			if (d.HasValue)
-			{
-				TimeSpan timeSpan = DateTime.Now - d.Value;
-				section.Add("مدة التشغيل", "Uptime", new Txt(string.Format(Inv, "{0} يوم و {1} ساعة و {2} دقيقة", (int)timeSpan.TotalDays, timeSpan.Hours, timeSpan.Minutes), string.Format(Inv, "{0}d {1}h {2}m", (int)timeSpan.TotalDays, timeSpan.Hours, timeSpan.Minutes)));
-			}
+			AddUptime(section, d);
 			section.Add("اسم المستخدم", "User name", Environment.UserName, true);
 			section.Add("مجلد النظام", "System folder", row.S("WindowsDirectory"));
 			section.Add("لغة النظام", "System language", CultureInfo.InstalledUICulture.Name);

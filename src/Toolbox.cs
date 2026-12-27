@@ -63,10 +63,21 @@ namespace DeviceInfo
 
 		public static int Exec(string exe, string args, Action<string> log)
 		{
-			Encoding encoding;
+			return Exec(exe, args, delegate(string line)
+			{
+				if (!string.IsNullOrWhiteSpace(line))
+				{
+					log(line.Trim('\0', '\r', ' '));
+				}
+			}, null, null);
+		}
+
+		// Gives every line as it is, so tables keep their columns.
+		public static int Exec(string exe, string args, Action<string> log, Encoding encoding, Action<Process> started)
+		{
 			try
 			{
-				encoding = ((exe == "sfc.exe") ? Encoding.Unicode : Encoding.GetEncoding(GetOEMCP()));
+				encoding = encoding ?? ((exe == "sfc.exe") ? Encoding.Unicode : Encoding.GetEncoding(GetOEMCP()));
 			}
 			catch (Exception)
 			{
@@ -87,14 +98,18 @@ namespace DeviceInfo
 			{
 				DataReceivedEventHandler value = delegate(object s, DataReceivedEventArgs e)
 				{
-					if (!string.IsNullOrWhiteSpace(e.Data))
+					if (e.Data != null)
 					{
-						log(e.Data.Trim('\0', '\r', ' '));
+						log(e.Data);
 					}
 				};
 				process2.OutputDataReceived += value;
 				process2.ErrorDataReceived += value;
 				process2.Start();
+				if (started != null)
+				{
+					started(process2);
+				}
 				process2.BeginOutputReadLine();
 				process2.BeginErrorReadLine();
 				process2.WaitForExit();

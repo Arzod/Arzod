@@ -79,6 +79,14 @@ namespace DeviceInfo
 				new string[2] { "\ue71d", "#FB7E93" }
 			},
 			{
+				"cmds",
+				new string[2] { "\ue756", "#2DD4BF" }
+			},
+			{
+				"pscmds",
+				new string[2] { "\ue943", "#5AA9FF" }
+			},
+			{
 				"all",
 				new string[2] { "\ue8fd", "#2DD4BF" }
 			},

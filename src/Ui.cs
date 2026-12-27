@@ -143,7 +143,7 @@ namespace DeviceInfo
 
 		private bool loading;
 
-		private static readonly string[] PageNames = new string[10] { "PHome", "PInfo", "PInstall", "PHang", "PTools", "PNet", "PKeys", "PLinks", "PDisks", "PConvert" };
+		private static readonly string[] PageNames = new string[11] { "PHome", "PInfo", "PInstall", "PHang", "PTools", "PNet", "PKeys", "PLinks", "PDisks", "PConvert", "PCommands" };
 
 		private readonly ObservableCollection<SetupVm> setups = new ObservableCollection<SetupVm>();
 
@@ -167,6 +167,12 @@ namespace DeviceInfo
 		private bool toolBusy;
 
 		private bool netBusy;
+
+		private bool cmdBusy;
+
+		private Process cmdProcess;
+
+		private bool stopAsked;
 
 		private bool keysShown;
 
@@ -510,6 +516,18 @@ namespace DeviceInfo
 				Page = "PLinks",
 				Id = "links"
 			});
+			list.Add(new NavVm
+			{
+				Title = T("أوامر CMD جاهزة", "Ready CMD commands"),
+				Page = "PCommands",
+				Id = "cmds"
+			});
+			list.Add(new NavVm
+			{
+				Title = T("أوامر PowerShell جاهزة", "Ready PowerShell commands"),
+				Page = "PCommands",
+				Id = "pscmds"
+			});
 			List<NavVm> list2 = list;
 			List<NavVm> list3 = new List<NavVm>();
 			list3.Add(new NavVm
@@ -848,6 +866,14 @@ namespace DeviceInfo
 			{
 				CopyTo(F<System.Windows.Controls.TextBox>("NetLog").Text, "NetStatus", T("تم النسخ", "Copied"));
 			};
+			F<System.Windows.Controls.Button>("CmdCopy").Click += delegate
+			{
+				CopyTo(F<System.Windows.Controls.TextBox>("CmdLog").Text, "CmdStatus", T("تم نسخ النتيجة", "Result copied"));
+			};
+			F<System.Windows.Controls.Button>("CmdStop").Click += delegate
+			{
+				StopCommand();
+			};
 			F<System.Windows.Controls.Button>("ShowKeys").Click += delegate
 			{
 				keysShown = !keysShown;
@@ -876,7 +902,7 @@ namespace DeviceInfo
 			F<System.Windows.Controls.Button>("AdminBtn").Visibility = (Admin.IsAdmin ? Visibility.Collapsed : Visibility.Visible);
 			win.Closing += delegate(object o, CancelEventArgs e)
 			{
-				if ((installing || toolBusy) && !Ask(T("هناك عملية تعمل الآن. إغلاق IT Core لن يوقفها لكنك لن ترى نتيجتها. هل تريد الإغلاق؟", "Something is still running. Closing IT Core does not stop it, but you will not see the result. Close anyway?")))
+				if ((installing || toolBusy || cmdBusy) && !Ask(T("هناك عملية تعمل الآن. إغلاق IT Core لن يوقفها لكنك لن ترى نتيجتها. هل تريد الإغلاق؟", "Something is still running. Closing IT Core does not stop it, but you will not see the result. Close anyway?")))
 				{
 					e.Cancel = true;
 				}
@@ -974,6 +1000,10 @@ namespace DeviceInfo
 				ShowRows();
 				return;
 			}
+			if (page == "PCommands")
+			{
+				BuildCommands();
+			}
 			if (page == "PKeys" && keys == null)
 			{
 				LoadKeys();
@@ -1010,7 +1040,7 @@ namespace DeviceInfo
 
 		private void RestartAsAdmin()
 		{
-			if (installing || toolBusy || diskBusy || converting)
+			if (installing || toolBusy || cmdBusy || diskBusy || converting)
 			{
 				Tell(T("انتظر حتى تنتهي العملية الحالية.", "Wait for the current operation to finish."));
 				return;
@@ -1574,6 +1604,191 @@ namespace DeviceInfo
 					CopyText = T("نسخ", "Copy"),
 					Shown = ((k.Key == null) ? "" : (keysShown ? k.Key : "•••••-•••••-•••••-•••••-•••••"))
 				}).ToList();
+			}
+		}
+
+		private void BuildCommands()
+		{
+			bool powerShell = wanted == "pscmds";
+			StackPanel list = F<StackPanel>("CmdList");
+			if (!object.Equals(list.Tag, wanted))
+			{
+				F<ScrollViewer>("CmdScroll").ScrollToTop();
+			}
+			list.Tag = wanted;
+			list.IsEnabled = !cmdBusy;
+			list.Children.Clear();
+			if (!cmdBusy && F<System.Windows.Controls.TextBox>("CmdLog").Text == "")
+			{
+				F<TextBlock>("CmdStatus").Text = T("ستظهر نتيجة الأمر هنا", "The command's result appears here");
+			}
+			foreach (CommandGroup group in powerShell ? Commands.PowerShell : Commands.Cmd)
+			{
+				list.Children.Add(new TextBlock
+				{
+					Text = group.Title.Get(ar),
+					FontWeight = FontWeights.SemiBold,
+					Foreground = Theme.B("Accent"),
+					Margin = new Thickness(0.0, 4.0, 0.0, 8.0)
+				});
+				WrapPanel wrap = new WrapPanel();
+				foreach (Command item in group.Items)
+				{
+					Command command = item;
+					StackPanel text = new StackPanel { Width = 214.0 };
+					text.Children.Add(new TextBlock
+					{
+						Text = command.Title.Get(ar) + ((command.Admin && !Admin.IsAdmin) ? T(" (مسؤول)", " (administrator)") : ""),
+						FontWeight = FontWeights.SemiBold,
+						TextTrimming = TextTrimming.CharacterEllipsis
+					});
+					text.Children.Add(new TextBlock
+					{
+						Text = command.Text,
+						FlowDirection = System.Windows.FlowDirection.LeftToRight,
+						FontFamily = new FontFamily("Consolas, Courier New"),
+						FontSize = 11.5,
+						Foreground = Theme.B("Muted"),
+						TextTrimming = TextTrimming.CharacterEllipsis,
+						Margin = new Thickness(0.0, 3.0, 0.0, 0.0)
+					});
+					System.Windows.Controls.Button button = new System.Windows.Controls.Button
+					{
+						Content = text,
+						Width = 242.0,
+						Height = 58.0,
+						Padding = new Thickness(12.0, 6.0, 12.0, 6.0),
+						Margin = new Thickness(0.0, 0.0, 10.0, 10.0),
+						HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch,
+						Style = (Style)win.Resources["Btn"],
+						ToolTip = new TextBlock
+						{
+							Text = command.Text,
+							MaxWidth = 520.0,
+							TextWrapping = TextWrapping.Wrap,
+							FlowDirection = System.Windows.FlowDirection.LeftToRight
+						}
+					};
+					AutomationProperties.SetName(button, command.Title.Get(ar));
+					button.Click += delegate
+					{
+						RunCommand(command, powerShell);
+					};
+					wrap.Children.Add(button);
+				}
+				list.Children.Add(wrap);
+			}
+		}
+
+		private async void RunCommand(Command command, bool powerShell)
+		{
+			if (cmdBusy)
+			{
+				return;
+			}
+			if (command.Admin && !Admin.IsAdmin)
+			{
+				if (Ask(T("هذا الأمر يحتاج صلاحية مسؤول. إعادة فتح IT Core كمسؤول؟", "This command needs administrator rights. Reopen IT Core as administrator?")))
+				{
+					RestartAsAdmin();
+				}
+				return;
+			}
+			if (command.Confirm != null && !Ask(command.Confirm.Get(ar) + "\n\n" + T("هل تريد المتابعة؟", "Continue?")))
+			{
+				return;
+			}
+			cmdBusy = true;
+			F<StackPanel>("CmdList").IsEnabled = false;
+			F<System.Windows.Controls.Button>("CmdStop").Visibility = Visibility.Visible;
+			System.Windows.Controls.TextBox box = F<System.Windows.Controls.TextBox>("CmdLog");
+			TextBlock say = F<TextBlock>("CmdStatus");
+			string name = command.Title.Get(ar);
+			box.Text = (powerShell ? "PS> " : "> ") + command.Text + "\r\n\r\n";
+			say.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+			say.Text = T("يعمل الآن: ", "Running: ") + name;
+			// Lines are gathered and shown together, so long results do not freeze the window.
+			StringBuilder waiting = new StringBuilder();
+			bool any = false;
+			Action show = delegate
+			{
+				string lines;
+				lock (waiting)
+				{
+					lines = waiting.ToString();
+					waiting.Clear();
+				}
+				if (lines != "")
+				{
+					box.AppendText(lines);
+					box.ScrollToEnd();
+				}
+			};
+			Action<string> log = delegate(string line)
+			{
+				bool first;
+				lock (waiting)
+				{
+					first = waiting.Length == 0;
+					any = any || line.Trim() != "";
+					waiting.Append(line.TrimEnd()).Append("\r\n");
+				}
+				if (first)
+				{
+					win.Dispatcher.BeginInvoke(show, DispatcherPriority.Background);
+				}
+			};
+			int code = -1;
+			try
+			{
+				code = await Task.Run(() => Commands.Run(powerShell, command.Text, log, delegate(Process p)
+				{
+					cmdProcess = p;
+				}));
+			}
+			catch (Exception ex)
+			{
+				log(ex.Message);
+			}
+			show();
+			bool stopped = code != 0 && stopAsked;
+			cmdProcess = null;
+			stopAsked = false;
+			cmdBusy = false;
+			F<StackPanel>("CmdList").IsEnabled = true;
+			F<System.Windows.Controls.Button>("CmdStop").Visibility = Visibility.Collapsed;
+			if (!any)
+			{
+				box.AppendText(T("لا توجد نتائج لعرضها.", "There is nothing to show."));
+			}
+			box.ScrollToHome();
+			say.SetResourceReference(TextBlock.ForegroundProperty, (code == 0) ? "Accent" : "Danger");
+			say.Text = ((code == 0) ? T("تم: ", "Done: ") : (stopped ? T("أُوقف: ", "Stopped: ") : T("انتهى مع خطأ، راجع النتيجة: ", "Finished with an error, see the result: "))) + name;
+		}
+
+		private void StopCommand()
+		{
+			Process process = cmdProcess;
+			if (process == null)
+			{
+				return;
+			}
+			stopAsked = true;
+			try
+			{
+				// The command runs under cmd.exe, so its children are stopped too.
+				Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "taskkill.exe"), "/t /f /pid " + process.Id)
+				{
+					UseShellExecute = false,
+					CreateNoWindow = true
+				});
+			}
+			catch (Win32Exception ex)
+			{
+				Tell(ex.Message);
+			}
+			catch (InvalidOperationException)
+			{
 			}
 		}
 
