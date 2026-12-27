@@ -50,9 +50,6 @@ namespace DeviceInfo
 
 		public const byte Release = 25;
 
-		// Opens the list of files on the computer being helped, to choose what to fetch.
-		public const byte Pick = 26;
-
 		public const int AnswerSeconds = 60;
 
 		public const int BiggestPicture = 64 * 1024 * 1024;
@@ -174,11 +171,6 @@ namespace DeviceInfo
 		public Action Ended;
 
 		public Action<string> ClipText;
-
-		public Action PickFiles;
-
-		// Set before Started is raised.
-		public FileLane Files;
 
 		// The engineer's address, only needed on another network, where an offer to everyone does not arrive.
 		public volatile string Engineer;
@@ -419,8 +411,6 @@ namespace DeviceInfo
 			bool over = false;
 			link.ReadLimit = 20000;
 			link.Send(Remote.Accepted, null);
-			FileLane files = new FileLane(link.Send, FileLane.Folder);
-			Files = files;
 			Started(request);
 			Thread pictures = new Thread((ThreadStart)delegate
 			{
@@ -515,12 +505,6 @@ namespace DeviceInfo
 					case Remote.Release:
 						input.ReleaseAll();
 						break;
-					case Remote.Pick:
-						PickFiles();
-						break;
-					default:
-						files.Handle(packet);
-						break;
 					}
 				}
 			}
@@ -529,7 +513,6 @@ namespace DeviceInfo
 				Volatile.Write(ref over, true);
 				input.ReleaseAll();
 				link.Dispose();
-				files.Close();
 			}
 		}
 	}
@@ -542,8 +525,6 @@ namespace DeviceInfo
 		public Action<List<ScreenSource.Piece>> Picture;
 
 		public Action Protected;
-
-		public FileLane Files;
 
 		private readonly Queue<Packet> waiting = new Queue<Packet>();
 
@@ -601,7 +582,6 @@ namespace DeviceInfo
 				throw new ObjectDisposedException("client");
 			}
 			link = Link.Ask(client, Remote.Me);
-			Files = new FileLane(link.Send, FileLane.Folder);
 		}
 
 		private void Shut()
@@ -656,10 +636,6 @@ namespace DeviceInfo
 				if (old != null)
 				{
 					old.Close();
-				}
-				if (Files != null)
-				{
-					Files.Close();
 				}
 				Shut();
 			}).Start();
@@ -749,9 +725,6 @@ namespace DeviceInfo
 						break;
 					case Remote.Protected:
 						Protected();
-						break;
-					default:
-						Files.Handle(packet);
 						break;
 					}
 				}

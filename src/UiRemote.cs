@@ -32,8 +32,6 @@ namespace DeviceInfo
 
 		private Window helperWindow;
 
-		private bool picking;
-
 		private void InitRemote()
 		{
 			On("RemoteAccept", ToggleHost);
@@ -125,13 +123,6 @@ namespace DeviceInfo
 			else
 			{
 				RemoteHost host = new RemoteHost { Engineer = F<TextBox>("RemoteEngineer").Text.Trim() };
-				host.PickFiles = delegate
-				{
-					win.Dispatcher.BeginInvoke((Action)delegate
-					{
-						SendFiles(host.Files);
-					});
-				};
 				host.Asked = delegate(RemoteRequest r)
 				{
 					win.Dispatcher.BeginInvoke((Action)delegate
@@ -288,24 +279,14 @@ namespace DeviceInfo
 		// Always in sight while somebody is in, with the way to end it.
 		private void ShowVisitorBar(RemoteHost host)
 		{
-			StackPanel row = new StackPanel { Orientation = Orientation.Horizontal };
-			StackPanel body = new StackPanel { Margin = new Thickness(16.0, 8.0, 10.0, 8.0) };
-			body.Children.Add(row);
-			FileLane files = host.Files;
+			StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16.0, 8.0, 10.0, 8.0) };
 			row.Children.Add(new TextBlock { Text = "● " + T("يتحكم بجهازك الآن: ", "Controlling this computer: ") + Ltr(visitor.Name), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0.0, 0.0, 16.0, 0.0) });
 			Button end = new Button { Content = T("إنهاء الاتصال", "End now"), Style = (Style)win.Resources["Btn"], Padding = new Thickness(12.0, 5.0, 12.0, 5.0) };
 			end.Click += delegate
 			{
 				host.Drop();
 			};
-			Button give = new Button { Content = T("إرسال ملفات للمهندس", "Send files to the engineer"), Style = (Style)win.Resources["Btn"], Padding = new Thickness(12.0, 5.0, 12.0, 5.0), Margin = new Thickness(0.0, 0.0, 8.0, 0.0) };
-			give.Click += delegate
-			{
-				SendFiles(files);
-			};
-			row.Children.Add(give);
 			row.Children.Add(end);
-			body.Children.Add(FileLine(files, Brushes.White));
 			Window bar = new Window
 			{
 				WindowStyle = WindowStyle.None,
@@ -320,14 +301,14 @@ namespace DeviceInfo
 				FontSize = 14.0,
 				Background = new SolidColorBrush(Color.FromRgb(179, 38, 30)),
 				Resources = win.Resources,
-				Content = body,
+				Content = row,
 				Top = 0.0
 			};
 			bar.Loaded += delegate
 			{
 				bar.Left = (SystemParameters.PrimaryScreenWidth - bar.ActualWidth) / 2.0;
 			};
-			body.MouseLeftButtonDown += delegate
+			row.MouseLeftButtonDown += delegate
 			{
 				bar.DragMove();
 			};
@@ -341,112 +322,6 @@ namespace DeviceInfo
 			};
 			visitorBar = bar;
 			bar.Show();
-		}
-
-		// ---- Files, the same on both computers ----
-
-		private void SendFiles(FileLane files)
-		{
-			if (picking || files == null)
-			{
-				return;
-			}
-			picking = true;
-			// An owner of its own, so the bar that ends the visit stays usable.
-			Window owner = new Window { Width = 1.0, Height = 1.0, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, AllowsTransparency = true, Opacity = 0.0, ShowInTaskbar = false, Topmost = true, WindowStartupLocation = WindowStartupLocation.CenterScreen, Title = "IT Core" };
-			try
-			{
-				owner.Show();
-				owner.Activate();
-				Microsoft.Win32.OpenFileDialog dialog = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = T("اختر الملفات التي تُرسل إلى الجهاز الآخر", "Choose the files to send to the other computer") };
-				if (dialog.ShowDialog(owner) == true)
-				{
-					files.Send(dialog.FileNames);
-				}
-			}
-			finally
-			{
-				owner.Close();
-				picking = false;
-			}
-		}
-
-		// Shows what is moving, with cancel, and the folder once something has arrived. Hidden until then.
-		private FrameworkElement FileLine(FileLane files, Brush ink)
-		{
-			WrapPanel line = new WrapPanel { Visibility = Visibility.Collapsed, FlowDirection = win.FlowDirection, Margin = new Thickness(0.0, 6.0, 0.0, 2.0) };
-			TextBlock text = new TextBlock { Foreground = ink, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 620.0, Margin = new Thickness(0.0, 0.0, 12.0, 0.0) };
-			Func<string, string, Action, Button> button = delegate(string a, string e, Action work)
-			{
-				Button b = new Button { Content = T(a, e), Focusable = false, Style = (Style)win.Resources["Btn"], Padding = new Thickness(12.0, 4.0, 12.0, 4.0), Margin = new Thickness(0.0, 0.0, 8.0, 0.0), Visibility = Visibility.Collapsed };
-				b.Click += delegate
-				{
-					work();
-				};
-				return b;
-			};
-			Button cancel = button("إلغاء النقل", "Cancel transfer", files.Cancel);
-			string arrived = null;
-			Button show = button("فتح مكان الملف", "Show in folder", delegate
-			{
-				try
-				{
-					System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + arrived + "\"");
-				}
-				catch (Exception ex)
-				{
-					Tell(ex.Message);
-				}
-			});
-			line.Children.Add(text);
-			line.Children.Add(cancel);
-			line.Children.Add(show);
-			System.Diagnostics.Stopwatch last = new System.Diagnostics.Stopwatch();
-			files.Progress = delegate(string name, bool sending, long done, long all)
-			{
-				if (last.IsRunning && last.ElapsedMilliseconds < 200 && done > 0)
-				{
-					return;
-				}
-				last.Restart();
-				win.Dispatcher.BeginInvoke((Action)delegate
-				{
-					line.Visibility = Visibility.Visible;
-					cancel.Visibility = Visibility.Visible;
-					text.Text = (sending ? T("جارٍ إرسال: ", "Sending: ") : T("جارٍ استقبال: ", "Receiving: ")) + Ltr(name) + "  " + Ltr(((all == 0) ? 100 : (int)(done * 100.0 / all)) + "%");
-				});
-			};
-			files.Finished = delegate(string name, bool sending, int reason, string path)
-			{
-				bool more = files.Busy;
-				win.Dispatcher.BeginInvoke((Action)delegate
-				{
-					line.Visibility = Visibility.Visible;
-					cancel.Visibility = (sending && more) ? cancel.Visibility : Visibility.Collapsed;
-					if (path != null)
-					{
-						arrived = path;
-						show.Visibility = Visibility.Visible;
-					}
-					string what = Ltr(name);
-					switch (reason)
-					{
-					case 0:
-						text.Text = "✓ " + (sending ? T("وصل الملف إلى الجهاز الآخر: ", "Delivered: ") : T("وصل ملف إلى التنزيلات، مجلد IT Core: ", "Received in Downloads, IT Core folder: ")) + what;
-						break;
-					case FileLane.Cancelled:
-						text.Text = T("أُلغي نقل: ", "Cancelled: ") + what;
-						break;
-					case FileLane.NoSpace:
-						text.Text = T("لا توجد مساحة كافية في الجهاز المستقبِل: ", "Not enough space on the receiving computer: ") + what;
-						break;
-					default:
-						text.Text = T("تعذر نقل: ", "Could not transfer: ") + what;
-						break;
-					}
-				});
-			};
-			return line;
 		}
 
 		// ---- The computer giving help ----
@@ -609,15 +484,6 @@ namespace DeviceInfo
 			{
 				press(new byte[3] { 0x11, 0x10, 0x1B });
 			});
-			button("إرسال ملفات للعميل", "Send files", false, delegate
-			{
-				SendFiles(mine.Files);
-			});
-			button("جلب ملفات من العميل", "Fetch files", false, delegate
-			{
-				mine.Post(Remote.Pick, null);
-				note.Text = T("اختر الملفات من النافذة التي تظهر على جهاز العميل.", "Choose the files in the window that opens on the other computer.");
-			});
 			button("إرسال النص المنسوخ", "Send copied text", false, delegate
 			{
 				string copied = "";
@@ -638,14 +504,10 @@ namespace DeviceInfo
 				note.Text = T("أُرسل النص. الصقه هناك بـ Ctrl+V", "Sent. Paste it there with Ctrl+V");
 			});
 			bar.Children.Add(note);
-			FrameworkElement moving = FileLine(mine.Files, Theme.B("Ink"));
-			moving.Margin = new Thickness(10.0, 0.0, 10.0, 4.0);
 			Border stage = new Border { Background = Brushes.Black, Child = image, Margin = new Thickness(0.0, 4.0, 0.0, 0.0) };
 			DockPanel body = new DockPanel();
 			DockPanel.SetDock(bar, Dock.Top);
 			body.Children.Add(bar);
-			DockPanel.SetDock(moving, Dock.Top);
-			body.Children.Add(moving);
 			body.Children.Add(stage);
 			view.Content = body;
 
