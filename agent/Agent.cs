@@ -76,10 +76,6 @@ namespace DeviceInfo
 
 		private string lastText;
 
-		private string lastFrom;
-
-		private DateTime lastTime;
-
 		private Form panel;
 
 		private Form bar;
@@ -308,7 +304,7 @@ namespace DeviceInfo
 			});
 			ToolStripItem last = menu.Items.Add(T("آخر تنبيه", "Last notice"), null, delegate
 			{
-				Alert.Show(lastText, lastFrom, lastTime, arabic);
+				Alert.Show(lastText, arabic);
 			});
 			menu.Items.Add(new ToolStripSeparator());
 			ToolStripMenuItem start = new ToolStripMenuItem(T("التشغيل مع ويندوز", "Start with Windows"));
@@ -494,9 +490,7 @@ namespace DeviceInfo
 				Post(delegate
 				{
 					lastText = text;
-					lastFrom = name + " (" + address + ")";
-					lastTime = DateTime.Now;
-					Alert.Show(lastText, lastFrom, lastTime, arabic);
+					Alert.Show(lastText, arabic);
 				});
 			};
 			return h;

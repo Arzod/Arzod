@@ -37,7 +37,7 @@ namespace DeviceInfo
 			}
 		}
 
-		private Alert(string title, string text, string foot, bool arabic)
+		private Alert(string title, string text, bool arabic)
 		{
 			float scale = Scale(this);
 			Text = "IT Core";
@@ -55,10 +55,6 @@ namespace DeviceInfo
 			Label words = Line(text, 12f, false, Color.White, width, scale);
 			words.RightToLeft = Arabic(text) ? RightToLeft.Yes : RightToLeft.No;
 			body.Controls.Add(words);
-			if (foot != null)
-			{
-				body.Controls.Add(Line(foot, 9f, false, Color.FromArgb(160, 174, 200), width, scale));
-			}
 			Button close = Push(arabic ? "حسناً" : "OK", true, scale);
 			close.Click += delegate
 			{
@@ -68,16 +64,16 @@ namespace DeviceInfo
 			Controls.Add(body);
 		}
 
-		public static void Show(string text, string from, DateTime time, bool arabic)
+		public static void Show(string text, bool arabic)
 		{
-			Open(new Alert(arabic ? "تنبيه من قسم تقنية المعلومات" : "Notice from the IT department", text, (arabic ? "المرسل: " : "From: ") + from + "   " + time.ToString("HH:mm"), arabic));
+			Open(new Alert(arabic ? "تنبيه من قسم تقنية المعلومات" : "Notice from the IT department", text, arabic));
 			SystemSounds.Exclamation.Play();
 		}
 
 		// Something the program itself says. Goes away without being closed.
 		public static void Say(string title, string text, bool arabic)
 		{
-			Alert alert = new Alert(title, text, null, arabic);
+			Alert alert = new Alert(title, text, arabic);
 			Timer timer = new Timer { Interval = 12000 };
 			timer.Tick += delegate
 			{

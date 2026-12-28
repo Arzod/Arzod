@@ -188,7 +188,7 @@ namespace DeviceInfo
 				{
 					win.Dispatcher.BeginInvoke((Action)delegate
 					{
-						Alert.Show(text, name + " (" + address + ")", DateTime.Now, T("ar", "en") == "ar");
+						Alert.Show(text, T("ar", "en") == "ar");
 					});
 				};
 				host.ClipText = delegate(string text)
