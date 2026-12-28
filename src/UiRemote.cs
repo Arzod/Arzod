@@ -385,7 +385,7 @@ namespace DeviceInfo
 				Tell(T("اكتب رقم IP صحيحاً، مثل 192.168.1.20", "Type a valid IP address, such as 192.168.1.20"));
 				return;
 			}
-			if (notice != null)
+			if (notice != null || PlanSending)
 			{
 				Tell(T("انتظر حتى ينتهي إرسال التنبيه، أو أوقفه أولاً.", "Wait for the notice to finish sending, or stop it first."));
 				return;

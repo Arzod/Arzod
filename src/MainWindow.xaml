@@ -800,7 +800,7 @@
             <TextBlock x:Name="NoticeNames" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource Muted}"/>
             <StackPanel x:Name="NoticePlansBox" Visibility="Collapsed" Margin="0,12,0,0">
               <TextBlock FontSize="15" FontWeight="SemiBold" Tag="التنبيهات المجدولة|Scheduled notices" Margin="0,0,0,2"/>
-              <TextBlock Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8" Tag="تُرسل في وقتها ما دام IT Core مفتوحاً (يمكنك تصغيره) والجهاز يعمل.|Sent on time while IT Core is open (it may be minimized) and this computer is awake."/>
+              <TextBlock Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8" Tag="يرسلها ويندوز في وقتها حتى لو كان IT Core مغلقاً، بشرط أن يكون هذا الجهاز يعمل.|Windows sends them on time even when IT Core is closed, as long as this computer is on."/>
               <StackPanel x:Name="NoticePlans"/>
             </StackPanel>
           </StackPanel></Border>

@@ -18,6 +18,10 @@ namespace DeviceInfo
 				File.WriteAllText(args[1], Report.Build(Collector.CollectAll(), !args.Contains("--en"), args.Contains("--hide")), new UTF8Encoding(true));
 				return 0;
 			}
+			if (args.Length == 2 && args[0] == Scheduler.Argument)
+			{
+				return Scheduler.Send(args[1], Remote.CallPort);
+			}
 			SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
 			Ui ui = new Ui();
 			ui.Restore(args);

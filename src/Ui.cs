@@ -1096,10 +1096,7 @@ namespace DeviceInfo
 			{
 				return;
 			}
-			// The new copy goes on with the scheduled notices.
-			reopening = true;
 			win.Close();
-			reopening = false;
 		}
 
 		public void Restore(string[] args)

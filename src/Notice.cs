@@ -14,6 +14,9 @@ namespace DeviceInfo
 		// Name, address, and whether it was shown there or turned away.
 		public Action<string, string, bool> Answered;
 
+		// Its own name in the firewall, so that two senders do not close each other's door.
+		public string Door = "message";
+
 		private readonly HashSet<string> done = new HashSet<string>();
 
 		private int busy;
@@ -28,7 +31,7 @@ namespace DeviceInfo
 		public void Run(Guid id, string text, DateTime? when, IPAddress only, int port, int milliseconds)
 		{
 			byte[] body = id.ToByteArray().Concat(Encoding.UTF8.GetBytes(Alert.Pack(text, when))).ToArray();
-			Remote.Firewall(true, "message");
+			Remote.Firewall(true, Door);
 			try
 			{
 				Call.Gather(port, milliseconds, () => stopped, delegate(IPAddress a)
@@ -61,7 +64,7 @@ namespace DeviceInfo
 				{
 					Thread.Sleep(100);
 				}
-				Remote.Firewall(false, "message");
+				Remote.Firewall(false, Door);
 			}
 		}
 

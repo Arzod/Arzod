@@ -1,6 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
@@ -25,10 +25,6 @@ namespace DeviceInfo
 		private WhenPick noticeDue;
 
 		private List<Plan> plans = new List<Plan>();
-
-		private Guid sendingPlan;
-
-		private bool reopening;
 
 		private DispatcherTimer planTimer;
 
@@ -58,13 +54,6 @@ namespace DeviceInfo
 				noticeDue.Value = DateTime.Now.AddMinutes(10.0);
 				DrawNotice();
 			};
-			win.Closing += delegate(object o, CancelEventArgs e)
-			{
-				if (!e.Cancel && !reopening && plans.Any((Plan p) => p.State == PlanState.Waiting) && !Ask(T("هناك تنبيهات مجدولة لم تُرسل بعد، ولن تُرسل والبرنامج مغلق. يمكنك تصغير النافذة بدل إغلاقها. هل تريد الإغلاق؟", "There are scheduled notices still to be sent, and they are not sent while the program is closed. You can minimize the window instead. Close anyway?")))
-				{
-					e.Cancel = true;
-				}
-			};
 			win.Closed += delegate
 			{
 				planTimer.Stop();
@@ -74,10 +63,11 @@ namespace DeviceInfo
 			{
 				noticeWhen.Fill(ar);
 				noticeDue.Fill(ar);
-				CheckPlans();
+				ReadPlans();
 			};
-			ChangePlans(null);
+			ReadPlans();
 			planTimer.Start();
+			TakeOldPlans();
 		}
 
 		private void DrawNotice()
@@ -127,6 +117,16 @@ namespace DeviceInfo
 				Tell(T("وقت الإرسال مضى. اختر وقتاً قادماً.", "That time has passed. Choose a later one."));
 				return;
 			}
+			if (later && !Admin.IsAdmin)
+			{
+				Tell(T("الجدولة تحتاج تشغيل IT Core كمسؤول. افتحه كمسؤول ثم أعد المحاولة.", "Scheduling needs IT Core to run as administrator. Reopen it as administrator and try again."));
+				return;
+			}
+			if (!later && PlanSending)
+			{
+				Tell(T("هناك تنبيه مجدول يُرسل الآن. انتظر دقيقة ثم أعد المحاولة.", "A scheduled notice is being sent now. Wait a minute and try again."));
+				return;
+			}
 			if (!later && NoticeBlocked)
 			{
 				Tell(T("انتظر حتى ينتهي طلب الدخول، أو ألغه أولاً.", "Wait for the request to enter to finish, or cancel it first."));
@@ -144,10 +144,7 @@ namespace DeviceInfo
 				return;
 			}
 			Plan plan = new Plan { Id = Guid.NewGuid(), Due = due, When = when, Address = (only == null) ? "" : only.ToString(), Text = text };
-			if (ChangePlans(delegate(List<Plan> all)
-			{
-				all.Add(plan);
-			}))
+			if (await AddPlan(plan))
 			{
 				F<CheckBox>("NoticeLater").IsChecked = false;
 				SayNotice(() => T("تمت الجدولة: ", "Scheduled: ") + Alert.When(due, ar), Green);
@@ -163,8 +160,7 @@ namespace DeviceInfo
 			}
 		}
 
-		// How many computers showed it, or -1 when it could not be sent at all.
-		private async Task<int> Deliver(Guid id, string text, DateTime? when, IPAddress only)
+		private async Task Deliver(Guid id, string text, DateTime? when, IPAddress only)
 		{
 			Notice mine = new Notice();
 			notice = mine;
@@ -221,75 +217,126 @@ namespace DeviceInfo
 				}
 				return T("انتهى الإرسال. وصل إلى ", "Finished. Received by ") + Ltr(reached.ToString()) + T(" جهاز", " computers") + rest;
 			}, (error != null || reached == 0) ? Red : Green);
-			return (error != null) ? -1 : reached;
 		}
 
 		// ---- Scheduled ones ----
 
-		private bool ChangePlans(Action<List<Plan>> work)
+		private bool PlanSending
 		{
-			try
+			get
 			{
-				plans = Plans.Change(work);
-				DrawPlans();
-				return true;
-			}
-			catch (Exception ex)
-			{
-				if (work != null)
-				{
-					Tell(T("تعذر حفظ التنبيهات المجدولة: ", "The scheduled notices could not be saved: ") + ex.Message);
-				}
-				return false;
+				return plans.Any((Plan p) => p.State == PlanState.Sending);
 			}
 		}
 
-		private async void CheckPlans()
+		// The task writes how it went into the file.
+		private void ReadPlans()
 		{
-			Plan plan = plans.FirstOrDefault((Plan p) => p.State == PlanState.Waiting && p.Due <= DateTime.Now);
-			if (plan == null)
-			{
-				return;
-			}
-			bool late = DateTime.Now - plan.Due > Plans.Late;
-			if (!late && NoticeBlocked)
-			{
-				return;
-			}
-			bool mine;
 			try
 			{
-				mine = Plans.Claim(plan.Id);
+				List<Plan> now = Plans.Load(Plans.Path);
+				Func<List<Plan>, string> sum = (List<Plan> all) => string.Join("|", all.Select((Plan p) => p.Id + " " + p.State + " " + p.Reached));
+				bool same = sum(now) == sum(plans);
+				plans = now;
+				if (!same)
+				{
+					DrawPlans();
+				}
 			}
 			catch (Exception)
 			{
-				// The file is held by something else; the next tick tries again.
-				return;
+				// The task is writing. The next tick reads it.
 			}
-			if (late || !mine)
+		}
+
+		private async Task<bool> AddPlan(Plan plan)
+		{
+			string error = null;
+			try
 			{
-				// Too late to be true, or the other open copy has it.
-				ChangePlans(null);
-				return;
-			}
-			sendingPlan = plan.Id;
-			ChangePlans(null);
-			IPAddress only = null;
-			if (plan.Address.Length > 0)
-			{
-				Remote.TryAddress(plan.Address, out only);
-			}
-			int reached = await Deliver(plan.Id, plan.Text, plan.When, only);
-			sendingPlan = Guid.Empty;
-			ChangePlans(delegate(List<Plan> all)
-			{
-				Plan done = all.FirstOrDefault((Plan p) => p.Id == plan.Id);
-				if (done != null && reached >= 0)
+				await Task.Run(delegate
 				{
-					done.State = PlanState.Sent;
-					done.Reached = reached;
-				}
+					Plans.Change(delegate(List<Plan> all)
+					{
+						all.Add(plan);
+					});
+					try
+					{
+						Scheduler.Add(plan);
+					}
+					catch (Exception)
+					{
+						Drop(plan.Id);
+						throw;
+					}
+				});
+			}
+			catch (Exception ex)
+			{
+				error = ex.Message;
+			}
+			ReadPlans();
+			if (error != null)
+			{
+				Tell(T("تعذرت جدولة التنبيه في ويندوز: ", "Windows could not schedule the notice: ") + error);
+			}
+			return error == null;
+		}
+
+		private static void Drop(Guid id)
+		{
+			Plans.Change(delegate(List<Plan> all)
+			{
+				all.RemoveAll((Plan p) => p.Id == id);
 			});
+		}
+
+		private async void RemovePlan(Plan plan)
+		{
+			string error = null;
+			try
+			{
+				await Task.Run(delegate
+				{
+					Drop(plan.Id);
+					Scheduler.Remove(plan.Id);
+				});
+			}
+			catch (UnauthorizedAccessException)
+			{
+				error = T("شغّل IT Core كمسؤول لإلغاء تنبيه مجدول.", "Run IT Core as administrator to cancel a scheduled notice.");
+			}
+			catch (Exception ex)
+			{
+				error = ex.Message;
+			}
+			ReadPlans();
+			if (error != null)
+			{
+				Tell(error);
+			}
+		}
+
+		// The version before sent them only while its window was open.
+		private async void TakeOldPlans()
+		{
+			if (!Admin.IsAdmin || !File.Exists(Plans.Before))
+			{
+				return;
+			}
+			try
+			{
+				List<Plan> old = Plans.Load(Plans.Before);
+				File.Delete(Plans.Before);
+				foreach (Plan plan in old.Where((Plan p) => p.State == PlanState.Waiting))
+				{
+					await AddPlan(plan);
+				}
+			}
+			catch (IOException)
+			{
+				// Another copy is taking them.
+			}
 		}
 
 		private void DrawPlans()
@@ -300,17 +347,14 @@ namespace DeviceInfo
 			foreach (Plan p in plans.OrderBy((Plan x) => x.State != PlanState.Waiting).ThenBy((Plan x) => x.Due))
 			{
 				Plan plan = p;
-				bool sending = plan.Id == sendingPlan;
+				bool sending = plan.State == PlanState.Sending;
 				string state = sending ? T("يُرسل الآن", "Being sent") : ((plan.State == PlanState.Waiting) ? T("بانتظار وقته", "Waiting") : ((plan.State == PlanState.Missed) ? T("لم يُرسل في وقته", "Not sent on time") : (T("أُرسل، ووصل إلى ", "Sent, received by ") + Ltr(plan.Reached.ToString()) + T(" جهاز", " computers"))));
 				Brush ink = (sending || (plan.State == PlanState.Sent && plan.Reached > 0)) ? Green : ((plan.State == PlanState.Waiting) ? Theme.B("Accent") : Red);
 				DockPanel row = new DockPanel();
 				Button remove = new Button { Content = (plan.State == PlanState.Waiting) ? T("إلغاء", "Cancel") : T("حذف", "Remove"), Style = (Style)win.Resources["Btn"], VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10.0, 0.0, 0.0, 0.0), IsEnabled = !sending };
 				remove.Click += delegate
 				{
-					ChangePlans(delegate(List<Plan> all)
-					{
-						all.RemoveAll((Plan x) => x.Id == plan.Id);
-					});
+					RemovePlan(plan);
 				};
 				DockPanel.SetDock(remove, Dock.Right);
 				row.Children.Add(remove);
@@ -318,6 +362,10 @@ namespace DeviceInfo
 				words.Children.Add(new TextBlock { Text = Alert.When(plan.Due, ar) + "   " + ((plan.Address.Length == 0) ? T("إلى الجميع", "To everybody") : Ltr(plan.Address)), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
 				words.Children.Add(new TextBlock { Text = plan.Text.Replace('\n', ' '), TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Theme.B("Muted"), Margin = new Thickness(0.0, 2.0, 0.0, 2.0) });
 				words.Children.Add(new TextBlock { Text = state, Foreground = ink, FontWeight = FontWeights.SemiBold });
+				if (plan.Names.Length > 0)
+				{
+					words.Children.Add(new TextBlock { Text = plan.Names, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left, Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap });
+				}
 				row.Children.Add(words);
 				list.Children.Add(new Border { BorderBrush = Theme.B("Edge"), BorderThickness = new Thickness(1.0), CornerRadius = new CornerRadius(8.0), Padding = new Thickness(12.0, 8.0, 12.0, 8.0), Margin = new Thickness(0.0, 0.0, 0.0, 8.0), Child = row });
 			}
