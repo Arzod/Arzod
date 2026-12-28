@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -25,23 +27,39 @@ namespace DeviceInfo
 		private static extern bool SetProcessDPIAware();
 
 		[STAThread]
-		public static void Main(string[] args)
+		public static int Main(string[] args)
 		{
+			if (args.Length == 1 && (args[0] == Setup.Install || args[0] == Setup.Uninstall))
+			{
+				return Setup.Run(args[0]);
+			}
 			// Without this Windows would report a smaller screen than the real one, and the picture would be cut.
 			SetProcessDPIAware();
 			bool first;
-			using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ITCoreAgentShow", out first))
+			EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ITCoreAgentShow", out first);
+			// The copy that starts this one is still on its way out.
+			for (int i = 0; i < 100 && !first && args.Contains(Tray.After); i++)
+			{
+				show.Dispose();
+				Thread.Sleep(100);
+				show = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ITCoreAgentShow", out first);
+			}
+			using (show)
 			{
 				if (!first)
 				{
-					// Already running: let that one show itself.
-					show.Set();
-					return;
+					// Already running: let that one show itself, if a person asked for it.
+					if (!args.Contains(Tray.Quiet))
+					{
+						show.Set();
+					}
+					return 0;
 				}
 				Application.EnableVisualStyles();
 				Application.SetCompatibleTextRenderingDefault(false);
 				Application.Run(new Tray(show, args.Contains(Tray.Quiet)));
 			}
+			return 0;
 		}
 	}
 
@@ -49,6 +67,9 @@ namespace DeviceInfo
 	{
 		// Given when Windows itself starts the program, so it says nothing every morning.
 		public const string Quiet = "--quiet";
+
+		// Given by the copy that this one replaces.
+		public const string After = "--after";
 
 		private const string Settings = "Software\\IT Core Agent";
 
@@ -86,6 +107,8 @@ namespace DeviceInfo
 
 		private bool leaving;
 
+		private bool away;
+
 		public Tray(EventWaitHandle show, bool quiet)
 		{
 			ui.CreateControl();
@@ -113,6 +136,7 @@ namespace DeviceInfo
 			};
 			timer.Start();
 			StartHost();
+			SystemEvents.SessionSwitch += OnSession;
 			if (!quiet)
 			{
 				Post(SayRunning);
@@ -188,8 +212,14 @@ namespace DeviceInfo
 					{
 						arabic = language != "en";
 					}
+					if (Setup.ForAll)
+					{
+						// Windows starts it for everybody already.
+						key.SetValue("Ready", 1);
+						Autostart = false;
+					}
 					// Starts with Windows from the first time on, until the user turns it off.
-					if (key.GetValue("Ready") == null)
+					else if (key.GetValue("Ready") == null)
 					{
 						key.SetValue("Ready", 1);
 						Autostart = true;
@@ -322,6 +352,12 @@ namespace DeviceInfo
 				}
 			};
 			menu.Items.Add(start);
+			ToolStripMenuItem all = new ToolStripMenuItem(T("التشغيل لجميع مستخدمي الجهاز (يحتاج مسؤول)", "Start for all users of this computer (needs an administrator)"));
+			all.Click += delegate
+			{
+				SetForAll(!Setup.ForAll);
+			};
+			menu.Items.Add(all);
 			menu.Items.Add(T("English", "العربية"), null, delegate
 			{
 				arabic = !arabic;
@@ -347,7 +383,10 @@ namespace DeviceInfo
 			menu.Opening += delegate
 			{
 				last.Enabled = lastText != null;
-				start.Checked = Autostart;
+				bool everybody = Setup.ForAll;
+				all.Checked = everybody;
+				start.Checked = everybody || Autostart;
+				start.Enabled = !everybody;
 			};
 			ContextMenuStrip old = icon.ContextMenuStrip;
 			icon.ContextMenuStrip = menu;
@@ -357,9 +396,78 @@ namespace DeviceInfo
 			}
 		}
 
+		private void SetForAll(bool on)
+		{
+			ThreadPool.QueueUserWorkItem(delegate
+			{
+				bool done = false;
+				try
+				{
+					using (Process process = Process.Start(new ProcessStartInfo(Application.ExecutablePath, on ? Setup.Install : Setup.Uninstall) { UseShellExecute = true, Verb = "runas" }))
+					{
+						process.WaitForExit();
+						done = process.ExitCode == 0;
+					}
+				}
+				catch (Win32Exception)
+				{
+					// Not agreed to.
+				}
+				Post(delegate
+				{
+					if (!done)
+					{
+						Alert.Say("IT Core Agent", T("لم يتم التغيير. يلزم حساب مسؤول والموافقة على طلب ويندوز.", "Nothing was changed. It needs an administrator account and agreeing to the Windows prompt."), arabic);
+					}
+					else if (!on)
+					{
+						Alert.Say("IT Core Agent", T("لن يعمل تلقائياً لمستخدمي هذا الجهاز بعد الآن.", "It no longer starts for the users of this computer."), arabic);
+					}
+					else
+					{
+						Autostart = false;
+						if (string.Equals(Application.ExecutablePath, Setup.Exe, StringComparison.OrdinalIgnoreCase))
+						{
+							SayRunning();
+							return;
+						}
+						// From now on the common copy.
+						Leave();
+						Process.Start(new ProcessStartInfo(Setup.Exe, After) { UseShellExecute = false });
+					}
+				});
+			});
+		}
+
+		// Several people may be signed in at once. Only the one at the screen gets requests and notices.
+		private void OnSession(object sender, SessionSwitchEventArgs e)
+		{
+			bool gone = e.Reason == SessionSwitchReason.ConsoleDisconnect || e.Reason == SessionSwitchReason.RemoteDisconnect;
+			bool back = e.Reason == SessionSwitchReason.ConsoleConnect || e.Reason == SessionSwitchReason.RemoteConnect;
+			if (gone || back)
+			{
+				Post(delegate
+				{
+					if (gone != away && !leaving)
+					{
+						away = gone;
+						if (gone)
+						{
+							host.Stop();
+						}
+						else
+						{
+							StartHost();
+						}
+					}
+				});
+			}
+		}
+
 		private void Leave()
 		{
 			leaving = true;
+			SystemEvents.SessionSwitch -= OnSession;
 			timer.Stop();
 			icon.Visible = false;
 			if (host != null)
