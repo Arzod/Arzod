@@ -783,13 +783,26 @@
             <TextBlock Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10" Tag="يظهر على كل جهاز يعمل فيه البرنامج الصغير ITCoreAgent الآن.|Appears on every computer where the small program ITCoreAgent is running now."/>
             <TextBox x:Name="NoticeText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="76" Padding="8,7" Margin="0,0,0,10" MaxLength="600" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="Notice"/>
             <WrapPanel>
+              <CheckBox x:Name="NoticeDated" VerticalAlignment="Center" Margin="0,0,12,8" Tag="إظهار تاريخ ووقت في البطاقة (اختياري)|Show a date and time on the card (optional)"/>
+              <WrapPanel x:Name="NoticeWhen" Visibility="Collapsed"/>
+            </WrapPanel>
+            <WrapPanel>
+              <CheckBox x:Name="NoticeLater" VerticalAlignment="Center" Margin="0,0,12,8" Tag="الإرسال لاحقاً في وقت محدد|Send later at a set time"/>
+              <WrapPanel x:Name="NoticeDue" Visibility="Collapsed"/>
+            </WrapPanel>
+            <WrapPanel>
               <TextBlock Tag="رقم IP لجهاز واحد (اتركه فارغاً للجميع)|One computer's IP address (empty for everybody)" VerticalAlignment="Center" Margin="0,0,10,8"/>
               <TextBox x:Name="NoticeIp" Width="170" FlowDirection="LeftToRight" Padding="8,7" Margin="0,0,8,8" MaxLength="15" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="Notice IP address"/>
-              <Button x:Name="NoticeSend" Style="{StaticResource Primary}" Margin="0,0,8,8" Tag="إرسال التنبيه|Send notice"/>
+              <Button x:Name="NoticeSend" Style="{StaticResource Primary}" Margin="0,0,8,8"/>
               <Button x:Name="NoticeStop" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="إيقاف|Stop" Visibility="Collapsed"/>
             </WrapPanel>
             <TextBlock x:Name="NoticeStatus" TextWrapping="Wrap" FontWeight="SemiBold" LineHeight="23" AutomationProperties.LiveSetting="Polite"/>
             <TextBlock x:Name="NoticeNames" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource Muted}"/>
+            <StackPanel x:Name="NoticePlansBox" Visibility="Collapsed" Margin="0,12,0,0">
+              <TextBlock FontSize="15" FontWeight="SemiBold" Tag="التنبيهات المجدولة|Scheduled notices" Margin="0,0,0,2"/>
+              <TextBlock Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8" Tag="تُرسل في وقتها ما دام IT Core مفتوحاً (يمكنك تصغيره) والجهاز يعمل.|Sent on time while IT Core is open (it may be minimized) and this computer is awake."/>
+              <StackPanel x:Name="NoticePlans"/>
+            </StackPanel>
           </StackPanel></Border>
           <Border Style="{StaticResource Card}" Padding="20,16"><StackPanel>
             <TextBlock FontSize="17" FontWeight="SemiBold" Tag="أنا العميل: السماح لمهندس بالدخول إلى جهازي|I need help: let an engineer into this computer" Margin="0,0,0,12"/>

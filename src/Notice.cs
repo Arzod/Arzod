@@ -25,9 +25,9 @@ namespace DeviceInfo
 			stopped = true;
 		}
 
-		public void Run(string text, IPAddress only, int port, int milliseconds)
+		public void Run(Guid id, string text, DateTime? when, IPAddress only, int port, int milliseconds)
 		{
-			byte[] body = Guid.NewGuid().ToByteArray().Concat(Encoding.UTF8.GetBytes(Alert.CleanText(text))).ToArray();
+			byte[] body = id.ToByteArray().Concat(Encoding.UTF8.GetBytes(Alert.Pack(text, when))).ToArray();
 			Remote.Firewall(true, "message");
 			try
 			{

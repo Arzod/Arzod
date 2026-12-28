@@ -194,7 +194,7 @@ namespace DeviceInfo
 		public Action<string> ClipText;
 
 		// Name, address and words of a message.
-		public Action<string, string, string> Noticed;
+		public Action<string, string, string, DateTime?> Noticed;
 
 		// Whether this address may send messages.
 		public Func<string, bool> Allowed = (string address) => true;
@@ -371,7 +371,8 @@ namespace DeviceInfo
 
 		private void Hear(Link link, string address, byte[] body)
 		{
-			string text = (body.Length > 16) ? Alert.CleanText(Encoding.UTF8.GetString(body, 16, body.Length - 16)) : "";
+			DateTime? when = null;
+			string text = (body.Length > 16) ? Alert.Unpack(Encoding.UTF8.GetString(body, 16, body.Length - 16), out when) : "";
 			if (text.Length == 0 || Noticed == null || !Allowed(address))
 			{
 				link.Send(Remote.Refused, null);
@@ -394,7 +395,7 @@ namespace DeviceInfo
 			}
 			if (first)
 			{
-				Noticed(link.Peer, address, text);
+				Noticed(link.Peer, address, text, when);
 			}
 			link.Send(Remote.Shown, null);
 		}

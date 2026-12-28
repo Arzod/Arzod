@@ -76,6 +76,8 @@ namespace DeviceInfo
 
 		private string lastText;
 
+		private DateTime? lastWhen;
+
 		private Form panel;
 
 		private Form bar;
@@ -304,7 +306,7 @@ namespace DeviceInfo
 			});
 			ToolStripItem last = menu.Items.Add(T("آخر تنبيه", "Last notice"), null, delegate
 			{
-				Alert.Show(lastText, arabic);
+				Alert.Show(lastText, lastWhen, arabic);
 			});
 			menu.Items.Add(new ToolStripSeparator());
 			ToolStripMenuItem start = new ToolStripMenuItem(T("التشغيل مع ويندوز", "Start with Windows"));
@@ -485,12 +487,13 @@ namespace DeviceInfo
 				});
 			};
 			h.Allowed = (string address) => engineers.Count == 0 || engineers.Contains(address);
-			h.Noticed = delegate(string name, string address, string text)
+			h.Noticed = delegate(string name, string address, string text, DateTime? when)
 			{
 				Post(delegate
 				{
 					lastText = text;
-					Alert.Show(lastText, arabic);
+					lastWhen = when;
+					Alert.Show(lastText, lastWhen, arabic);
 				});
 			};
 			return h;
