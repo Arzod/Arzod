@@ -25,7 +25,7 @@ namespace DeviceInfo
 		private static extern bool SetProcessDPIAware();
 
 		[STAThread]
-		public static void Main()
+		public static void Main(string[] args)
 		{
 			// Without this Windows would report a smaller screen than the real one, and the picture would be cut.
 			SetProcessDPIAware();
@@ -40,13 +40,16 @@ namespace DeviceInfo
 				}
 				Application.EnableVisualStyles();
 				Application.SetCompatibleTextRenderingDefault(false);
-				Application.Run(new Tray(show));
+				Application.Run(new Tray(show, args.Contains(Tray.Quiet)));
 			}
 		}
 	}
 
 	public class Tray : ApplicationContext
 	{
+		// Given when Windows itself starts the program, so it says nothing every morning.
+		public const string Quiet = "--quiet";
+
 		private const string Settings = "Software\\IT Core Agent";
 
 		private const string RunKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -85,7 +88,7 @@ namespace DeviceInfo
 
 		private bool leaving;
 
-		public Tray(EventWaitHandle show)
+		public Tray(EventWaitHandle show, bool quiet)
 		{
 			ui.CreateControl();
 			IntPtr made = ui.Handle;
@@ -107,15 +110,20 @@ namespace DeviceInfo
 			timer.Interval = 10000;
 			timer.Tick += delegate
 			{
+				KeepIcon();
 				DrawTip();
 			};
 			timer.Start();
 			StartHost();
+			if (!quiet)
+			{
+				Post(SayRunning);
+			}
 			new Thread((ThreadStart)delegate
 			{
 				while (show.WaitOne() && !leaving)
 				{
-					Post(ShowPanel);
+					Post(SayRunning);
 				}
 			})
 			{
@@ -215,7 +223,7 @@ namespace DeviceInfo
 				{
 					if (value)
 					{
-						key.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
+						key.SetValue(RunName, "\"" + Application.ExecutablePath + "\" " + Quiet);
 					}
 					else
 					{
@@ -240,6 +248,55 @@ namespace DeviceInfo
 		{
 			string tip = "IT Core - " + Address;
 			icon.Text = (tip.Length > 63) ? tip.Substring(0, 63) : tip;
+		}
+
+		private void SayRunning()
+		{
+			Alert.Say(T("برنامج IT Core Agent يعمل الآن", "IT Core Agent is running"), T("أيقونته بجانب الساعة، داخل السهم ^ (الأيقونات المخفية).", "Its icon is next to the clock, behind the ^ arrow (hidden icons).") + "\n" + T("رقم IP لهذا الجهاز: ", "This computer's IP address: ") + Address, arabic);
+		}
+
+		[StructLayout(LayoutKind.Sequential)]
+		private struct IconId
+		{
+			public int Size;
+
+			public IntPtr Window;
+
+			public int Id;
+
+			public Guid Guid;
+		}
+
+		[DllImport("shell32.dll")]
+		private static extern int Shell_NotifyIconGetRect(ref IconId id, out Rectangle place);
+
+		private int tries;
+
+		// Windows may be too busy to take the icon, just after it starts above all, and then nobody tries again.
+		private void KeepIcon()
+		{
+			if (tries >= 6)
+			{
+				return;
+			}
+			try
+			{
+				BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+				NativeWindow window = (NativeWindow)typeof(NotifyIcon).GetField("window", hidden).GetValue(icon);
+				IconId id = new IconId { Size = Marshal.SizeOf(typeof(IconId)), Window = window.Handle, Id = (int)typeof(NotifyIcon).GetField("id", hidden).GetValue(icon) };
+				Rectangle place;
+				if (Shell_NotifyIconGetRect(ref id, out place) >= 0)
+				{
+					return;
+				}
+			}
+			catch (Exception)
+			{
+				// Cannot tell, so try once more all the same.
+			}
+			tries++;
+			icon.Visible = false;
+			icon.Visible = true;
 		}
 
 		private void BuildMenu()

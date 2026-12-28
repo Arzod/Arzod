@@ -37,7 +37,7 @@ namespace DeviceInfo
 			}
 		}
 
-		private Alert(string text, string from, DateTime time, bool arabic)
+		private Alert(string title, string text, string foot, bool arabic)
 		{
 			float scale = Scale(this);
 			Text = "IT Core";
@@ -51,11 +51,14 @@ namespace DeviceInfo
 			RightToLeft = arabic ? RightToLeft.Yes : RightToLeft.No;
 			int width = (int)(380f * scale);
 			TableLayoutPanel body = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Dock = DockStyle.Fill, BackColor = Color.FromArgb(21, 32, 56), Padding = new Padding((int)(16f * scale)) };
-			body.Controls.Add(Line(arabic ? "تنبيه من قسم تقنية المعلومات" : "Notice from the IT department", 12f, true, Color.FromArgb(247, 185, 85), width, scale));
+			body.Controls.Add(Line(title, 12f, true, Color.FromArgb(247, 185, 85), width, scale));
 			Label words = Line(text, 12f, false, Color.White, width, scale);
 			words.RightToLeft = Arabic(text) ? RightToLeft.Yes : RightToLeft.No;
 			body.Controls.Add(words);
-			body.Controls.Add(Line((arabic ? "المرسل: " : "From: ") + from + "   " + time.ToString("HH:mm"), 9f, false, Color.FromArgb(160, 174, 200), width, scale));
+			if (foot != null)
+			{
+				body.Controls.Add(Line(foot, 9f, false, Color.FromArgb(160, 174, 200), width, scale));
+			}
 			Button close = Push(arabic ? "حسناً" : "OK", true, scale);
 			close.Click += delegate
 			{
@@ -67,11 +70,33 @@ namespace DeviceInfo
 
 		public static void Show(string text, string from, DateTime time, bool arabic)
 		{
+			Open(new Alert(arabic ? "تنبيه من قسم تقنية المعلومات" : "Notice from the IT department", text, (arabic ? "المرسل: " : "From: ") + from + "   " + time.ToString("HH:mm"), arabic));
+			SystemSounds.Exclamation.Play();
+		}
+
+		// Something the program itself says. Goes away without being closed.
+		public static void Say(string title, string text, bool arabic)
+		{
+			Alert alert = new Alert(title, text, null, arabic);
+			Timer timer = new Timer { Interval = 12000 };
+			timer.Tick += delegate
+			{
+				alert.Close();
+			};
+			alert.FormClosed += delegate
+			{
+				timer.Dispose();
+			};
+			Open(alert);
+			timer.Start();
+		}
+
+		private static void Open(Alert alert)
+		{
 			while (open.Count >= Most)
 			{
 				open[0].Close();
 			}
-			Alert alert = new Alert(text, from, time, arabic);
 			open.Add(alert);
 			alert.FormClosed += delegate
 			{
@@ -85,7 +110,6 @@ namespace DeviceInfo
 			};
 			Arrange();
 			alert.Show();
-			SystemSounds.Exclamation.Play();
 		}
 
 		// The newest at the bottom, the others above it.
