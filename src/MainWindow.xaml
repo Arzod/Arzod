@@ -778,6 +778,19 @@
               <Button x:Name="RemoteEngineerAdmin" Style="{StaticResource Btn}" Margin="0,0,0,8" Tag="فتح كمسؤول|Reopen as administrator"/>
             </WrapPanel>
           </StackPanel></Border>
+          <Border Style="{StaticResource Card}" Padding="20,16" Margin="0,0,0,14"><StackPanel>
+            <TextBlock FontSize="17" FontWeight="SemiBold" Tag="إرسال تنبيه إلى الأجهزة|Send a notice to computers" Margin="0,0,0,4"/>
+            <TextBlock Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10" Tag="يظهر على كل جهاز يعمل فيه البرنامج الصغير ITCoreAgent الآن.|Appears on every computer where the small program ITCoreAgent is running now."/>
+            <TextBox x:Name="NoticeText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="76" Padding="8,7" Margin="0,0,0,10" MaxLength="600" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="Notice"/>
+            <WrapPanel>
+              <TextBlock Tag="رقم IP لجهاز واحد (اتركه فارغاً للجميع)|One computer's IP address (empty for everybody)" VerticalAlignment="Center" Margin="0,0,10,8"/>
+              <TextBox x:Name="NoticeIp" Width="170" FlowDirection="LeftToRight" Padding="8,7" Margin="0,0,8,8" MaxLength="15" BorderBrush="{DynamicResource Edge}" AutomationProperties.Name="Notice IP address"/>
+              <Button x:Name="NoticeSend" Style="{StaticResource Primary}" Margin="0,0,8,8" Tag="إرسال التنبيه|Send notice"/>
+              <Button x:Name="NoticeStop" Style="{StaticResource Btn}" Margin="0,0,8,8" Tag="إيقاف|Stop" Visibility="Collapsed"/>
+            </WrapPanel>
+            <TextBlock x:Name="NoticeStatus" TextWrapping="Wrap" FontWeight="SemiBold" LineHeight="23" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="NoticeNames" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource Muted}"/>
+          </StackPanel></Border>
           <Border Style="{StaticResource Card}" Padding="20,16"><StackPanel>
             <TextBlock FontSize="17" FontWeight="SemiBold" Tag="أنا العميل: السماح لمهندس بالدخول إلى جهازي|I need help: let an engineer into this computer" Margin="0,0,0,12"/>
             <TextBlock Foreground="{DynamicResource Muted}" Tag="رقم IP لهذا الجهاز، أعطه للمهندس|This computer's IP address, for the engineer"/>

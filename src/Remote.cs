@@ -50,6 +50,15 @@ namespace DeviceInfo
 
 		public const byte Release = 25;
 
+		// The first words after the greeting say what the engineer wants.
+		public const byte Request = 40;
+
+		public const byte Message = 41;
+
+		public const byte Shown = 42;
+
+		public const byte Busy = 43;
+
 		public const int AnswerSeconds = 60;
 
 		public const int BiggestPicture = 64 * 1024 * 1024;
@@ -105,25 +114,37 @@ namespace DeviceInfo
 			return text != null && text.Split('.').Length == 4 && IPAddress.TryParse(text, out address) && address.AddressFamily == AddressFamily.InterNetwork;
 		}
 
-		// Opens the Windows firewall for this program, only while it is needed. The computer being helped
-		// opens one door and the engineer's another, because one computer may be both.
-		public static void Firewall(bool open, bool engineer)
+		// Opens the Windows firewall for this program, only while it is needed. The door has no name for the
+		// computer being helped. Each of the engineer's has its own, so closing one leaves the others open.
+		public static void Firewall(bool open, string door)
 		{
 			if (!Admin.IsAdmin)
 			{
 				return;
 			}
-			Action<string> quiet = delegate
-			{
-			};
-			string rule = Rule + (engineer ? " (engineer)" : "");
-			Toolbox.Exec("netsh.exe", "advfirewall firewall delete rule name=\"" + rule + "\"", quiet);
+			string rule = Rule + ((door == "") ? "" : (" (" + door + ")"));
+			Netsh("delete rule name=\"" + rule + "\"");
 			if (open)
 			{
-				foreach (string kind in engineer ? new string[2] { "TCP", "UDP" } : new string[1] { "TCP" })
+				foreach (string kind in (door == "") ? new string[1] { "TCP" } : new string[2] { "TCP", "UDP" })
 				{
-					Toolbox.Exec("netsh.exe", "advfirewall firewall add rule name=\"" + rule + "\" dir=in action=allow protocol=" + kind + " localport=" + (engineer ? CallPort : Port) + " program=\"" + Assembly.GetExecutingAssembly().Location + "\"", quiet);
+					Netsh("add rule name=\"" + rule + "\" dir=in action=allow protocol=" + kind + " localport=" + ((door == "") ? Port : CallPort) + " program=\"" + Assembly.GetExecutingAssembly().Location + "\"");
 				}
+			}
+		}
+
+		private static void Netsh(string words)
+		{
+			try
+			{
+				using (Process process = Process.Start(new ProcessStartInfo("netsh.exe", "advfirewall firewall " + words) { UseShellExecute = false, CreateNoWindow = true }))
+				{
+					process.WaitForExit(10000);
+				}
+			}
+			catch (Win32Exception)
+			{
+				// Then the other way of connecting is left.
 			}
 		}
 
@@ -172,7 +193,13 @@ namespace DeviceInfo
 
 		public Action<string> ClipText;
 
-		// The engineer's address, only needed on another network, where an offer to everyone does not arrive.
+		// Name, address and words of a message.
+		public Action<string, string, string> Noticed;
+
+		// Whether this address may send messages.
+		public Func<string, bool> Allowed = (string address) => true;
+
+		// The engineer's address, or several, only needed on another network, where an offer to everyone does not arrive.
 		public volatile string Engineer;
 
 		private readonly object gate = new object();
@@ -185,7 +212,11 @@ namespace DeviceInfo
 
 		private Link current;
 
+		private readonly List<Guid> told = new List<Guid>();
+
 		private bool asking;
+
+		private volatile bool calling;
 
 		private int greeting;
 
@@ -208,7 +239,7 @@ namespace DeviceInfo
 				{
 					try
 					{
-						Call.Offer(callPort, () => stopped, () => asking || greeting > 0, () => Engineer, delegate(IPAddress engineer)
+						Call.Offer(callPort, () => stopped, () => calling, () => Engineer, delegate(IPAddress engineer)
 						{
 							CallBack(engineer, callPort);
 						});
@@ -227,6 +258,7 @@ namespace DeviceInfo
 
 		private void CallBack(IPAddress engineer, int port)
 		{
+			calling = true;
 			TcpClient client = new TcpClient(AddressFamily.InterNetwork);
 			try
 			{
@@ -242,6 +274,7 @@ namespace DeviceInfo
 			{
 				// The engineer has just stopped asking.
 			}
+			calling = false;
 			client.Close();
 		}
 
@@ -292,6 +325,7 @@ namespace DeviceInfo
 			if (Interlocked.Increment(ref greeting) > 8)
 			{
 				Interlocked.Decrement(ref greeting);
+				calling = false;
 				client.Close();
 				return;
 			}
@@ -308,6 +342,7 @@ namespace DeviceInfo
 				finally
 				{
 					client.Close();
+					calling = false;
 					Interlocked.Decrement(ref greeting);
 				}
 			})
@@ -319,6 +354,53 @@ namespace DeviceInfo
 		private void Greet(TcpClient client)
 		{
 			string address = ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString();
+			using (Link link = Link.Answer(client, key, Remote.Me))
+			{
+				Packet first = link.Receive(8192);
+				calling = false;
+				if (first.Type == Remote.Message)
+				{
+					Hear(link, address, first.Body);
+				}
+				else if (first.Type == Remote.Request)
+				{
+					Admit(link, address);
+				}
+			}
+		}
+
+		private void Hear(Link link, string address, byte[] body)
+		{
+			string text = (body.Length > 16) ? Alert.CleanText(Encoding.UTF8.GetString(body, 16, body.Length - 16)) : "";
+			if (text.Length == 0 || Noticed == null || !Allowed(address))
+			{
+				link.Send(Remote.Refused, null);
+				return;
+			}
+			bool first;
+			Guid id = new Guid(body.Take(16).ToArray());
+			lock (told)
+			{
+				// A computer with two network adapters is told twice, and shows it once.
+				first = !told.Contains(id);
+				if (first)
+				{
+					told.Add(id);
+					if (told.Count > 50)
+					{
+						told.RemoveAt(0);
+					}
+				}
+			}
+			if (first)
+			{
+				Noticed(link.Peer, address, text);
+			}
+			link.Send(Remote.Shown, null);
+		}
+
+		private void Admit(Link link, string address)
+		{
 			bool mine = false;
 			lock (gate)
 			{
@@ -332,31 +414,28 @@ namespace DeviceInfo
 			}
 			if (!mine)
 			{
-				Link.Refuse(client);
+				link.Send(Remote.Busy, null);
 				return;
 			}
 			try
 			{
-				using (Link link = Link.Answer(client, key, Remote.Me))
+				RemoteRequest request = new RemoteRequest { Name = link.Peer, Address = address };
+				if (!Wait(link, request))
 				{
-					RemoteRequest request = new RemoteRequest { Name = link.Peer, Address = address };
-					if (!Wait(link, request))
+					return;
+				}
+				current = link;
+				try
+				{
+					if (!stopped)
 					{
-						return;
+						Visit(link, request);
 					}
-					current = link;
-					try
-					{
-						if (!stopped)
-						{
-							Visit(link, request);
-						}
-					}
-					finally
-					{
-						current = null;
-						Ended();
-					}
+				}
+				finally
+				{
+					current = null;
+					Ended();
 				}
 			}
 			finally
@@ -568,7 +647,7 @@ namespace DeviceInfo
 			{
 				// It cannot be entered from here, so let it call.
 				opened = true;
-				Remote.Firewall(true, true);
+				Remote.Firewall(true, "engineer");
 				client = Call.Wait(host, callPort, 12000, () => stopped);
 				if (client == null)
 				{
@@ -582,13 +661,14 @@ namespace DeviceInfo
 				throw new ObjectDisposedException("client");
 			}
 			link = Link.Ask(client, Remote.Me);
+			link.Send(Remote.Request, null);
 		}
 
 		private void Shut()
 		{
 			if (opened)
 			{
-				Remote.Firewall(false, true);
+				Remote.Firewall(false, "engineer");
 			}
 		}
 
@@ -596,7 +676,12 @@ namespace DeviceInfo
 		public bool Agreed()
 		{
 			link.ReadLimit = (Remote.AnswerSeconds + 15) * 1000;
-			return link.Receive(1024).Type == Remote.Accepted;
+			byte answer = link.Receive(1024).Type;
+			if (answer == Remote.Busy)
+			{
+				throw new InvalidDataException("REMOTE_BUSY");
+			}
+			return answer == Remote.Accepted;
 		}
 
 		public void Stop()

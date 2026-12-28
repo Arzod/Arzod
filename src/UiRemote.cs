@@ -32,6 +32,14 @@ namespace DeviceInfo
 
 		private Window helperWindow;
 
+		private Func<string> remoteSaid;
+
+		private Notice notice;
+
+		private Func<string> noticeSaid;
+
+		private readonly List<string> noticeNames = new List<string>();
+
 		private void InitRemote()
 		{
 			On("RemoteAccept", ToggleHost);
@@ -45,6 +53,14 @@ namespace DeviceInfo
 			});
 			On("RemoteAdmin", RestartAsAdmin);
 			On("RemoteEngineerAdmin", RestartAsAdmin);
+			On("NoticeSend", SendNotice);
+			On("NoticeStop", delegate
+			{
+				if (notice != null)
+				{
+					notice.Stop();
+				}
+			});
 			F<TextBox>("RemoteEngineer").TextChanged += delegate
 			{
 				if (remoteHost != null)
@@ -73,11 +89,16 @@ namespace DeviceInfo
 				{
 					helper.Stop();
 				}
+				if (notice != null)
+				{
+					notice.Stop();
+					Remote.Firewall(false, "message");
+				}
 				if (remoteHost != null)
 				{
 					remoteHost.Stop();
 					remoteHost = null;
-					Remote.Firewall(false, false);
+					Remote.Firewall(false, "");
 				}
 			};
 		}
@@ -96,6 +117,16 @@ namespace DeviceInfo
 			state.Foreground = on ? Green : Theme.B("Muted");
 			F<Button>("RemoteEnter").IsEnabled = helper == null;
 			F<TextBox>("RemoteIp").IsEnabled = helper == null;
+			F<Button>("NoticeSend").IsEnabled = notice == null;
+			F<Button>("NoticeStop").Visibility = (notice != null) ? Visibility.Visible : Visibility.Collapsed;
+			if (remoteSaid != null)
+			{
+				F<TextBlock>("RemoteStatus").Text = remoteSaid();
+			}
+			if (noticeSaid != null)
+			{
+				F<TextBlock>("NoticeStatus").Text = noticeSaid();
+			}
 			F<Button>("RemoteCancel").Visibility = (helper != null && helperWindow == null) ? Visibility.Visible : Visibility.Collapsed;
 		}
 
@@ -117,7 +148,7 @@ namespace DeviceInfo
 				await Task.Run(delegate
 				{
 					old.Stop();
-					Remote.Firewall(false, false);
+					Remote.Firewall(false, "");
 				});
 			}
 			else
@@ -153,6 +184,13 @@ namespace DeviceInfo
 						DrawRemote();
 					});
 				};
+				host.Noticed = delegate(string name, string address, string text)
+				{
+					win.Dispatcher.BeginInvoke((Action)delegate
+					{
+						Alert.Show(text, name + " (" + address + ")", DateTime.Now, T("ar", "en") == "ar");
+					});
+				};
 				host.ClipText = delegate(string text)
 				{
 					win.Dispatcher.BeginInvoke((Action)delegate
@@ -172,7 +210,7 @@ namespace DeviceInfo
 					await Task.Run(delegate
 					{
 						host.Start(IPAddress.Any, Remote.Port, Remote.CallPort, Admin.IsAdmin);
-						Remote.Firewall(true, false);
+						Remote.Firewall(true, "");
 					});
 					remoteHost = host;
 				}
@@ -348,9 +386,11 @@ namespace DeviceInfo
 			return ex.Message;
 		}
 
-		private void SayRemote(string text, Brush ink)
+		// Kept as a question, so it can be said again in the other language.
+		private void SayRemote(Func<string> text, Brush ink)
 		{
-			F<TextBlock>("RemoteStatus").Text = text;
+			remoteSaid = text;
+			F<TextBlock>("RemoteStatus").Text = text();
 			F<TextBlock>("RemoteStatus").Foreground = ink;
 		}
 
@@ -363,11 +403,16 @@ namespace DeviceInfo
 				Tell(T("اكتب رقم IP صحيحاً، مثل 192.168.1.20", "Type a valid IP address, such as 192.168.1.20"));
 				return;
 			}
+			if (notice != null)
+			{
+				Tell(T("انتظر حتى ينتهي إرسال التنبيه، أو أوقفه أولاً.", "Wait for the notice to finish sending, or stop it first."));
+				return;
+			}
 			RemoteHelper mine = new RemoteHelper();
 			helper = mine;
-			SayRemote(T("جارٍ الاتصال…", "Connecting…"), Green);
+			SayRemote(() => T("جارٍ الاتصال…", "Connecting…"), Green);
 			DrawRemote();
-			string error = null;
+			Func<string> error = null;
 			bool agreed = false;
 			try
 			{
@@ -375,13 +420,13 @@ namespace DeviceInfo
 				{
 					mine.Connect(address, Remote.Port, Remote.CallPort);
 				});
-				SayRemote(T("وصل الطلب إلى: ", "The request reached: ") + Ltr(mine.Line.Peer) + "\n" + T("بانتظار موافقة العميل…", "Waiting for its user to agree…"), Green);
+				SayRemote(() => T("وصل الطلب إلى: ", "The request reached: ") + Ltr(mine.Line.Peer) + "\n" + T("بانتظار موافقة العميل…", "Waiting for its user to agree…"), Green);
 				agreed = await Task.Run(() => mine.Agreed());
-				error = agreed ? null : T("لم تتم الموافقة على الدخول.", "The request was not agreed to.");
+				error = () => T("لم تتم الموافقة على الدخول.", "The request was not agreed to.");
 			}
 			catch (Exception ex)
 			{
-				error = RemoteError(ex);
+				error = () => RemoteError(ex);
 			}
 			if (!agreed)
 			{
@@ -391,7 +436,7 @@ namespace DeviceInfo
 				DrawRemote();
 				return;
 			}
-			SayRemote(T("متصل بالجهاز: ", "Connected to: ") + Ltr(mine.Line.Peer), Green);
+			SayRemote(() => T("متصل بالجهاز: ", "Connected to: ") + Ltr(mine.Line.Peer), Green);
 			OpenHelperWindow(mine);
 			DrawRemote();
 			try
@@ -412,7 +457,94 @@ namespace DeviceInfo
 			{
 				open.Close();
 			}
-			SayRemote(T("انتهى الاتصال.", "The visit has ended."), Theme.B("Muted"));
+			SayRemote(() => T("انتهى الاتصال.", "The visit has ended."), Theme.B("Muted"));
+			DrawRemote();
+		}
+
+		// ---- A notice for everybody ----
+
+		private async void SendNotice()
+		{
+			string text = Alert.CleanText(F<TextBox>("NoticeText").Text);
+			string where = F<TextBox>("NoticeIp").Text.Trim();
+			IPAddress only = null;
+			if (text.Length == 0)
+			{
+				Tell(T("اكتب نص التنبيه أولاً.", "Type the notice first."));
+				return;
+			}
+			if (where.Length > 0 && !Remote.TryAddress(where, out only))
+			{
+				Tell(T("اكتب رقم IP صحيحاً، أو اترك الخانة فارغة للإرسال إلى الجميع.", "Type a valid IP address, or leave it empty to send to everybody."));
+				return;
+			}
+			if (notice != null || (helper != null && helperWindow == null))
+			{
+				Tell(T("انتظر حتى ينتهي طلب الدخول، أو ألغه أولاً.", "Wait for the request to enter to finish, or cancel it first."));
+				return;
+			}
+			if (only == null && !Ask(T("سيظهر هذا التنبيه على كل جهاز يعمل فيه ITCoreAgent:", "This notice will appear on every computer that runs ITCoreAgent:") + "\n\n" + text))
+			{
+				return;
+			}
+			Notice mine = new Notice();
+			notice = mine;
+			noticeNames.Clear();
+			F<TextBlock>("NoticeNames").Text = "";
+			int refused = 0;
+			mine.Answered = delegate(string name, string address, bool shown)
+			{
+				win.Dispatcher.BeginInvoke((Action)delegate
+				{
+					string line = Ltr(name) + "  " + Ltr(address);
+					if (!shown)
+					{
+						refused++;
+					}
+					// A computer with two network adapters answers twice.
+					else if (!noticeNames.Any((string n) => n.StartsWith(Ltr(name) + "  ")))
+					{
+						noticeNames.Add(line);
+						F<TextBlock>("NoticeNames").Text = string.Join("\n", noticeNames);
+					}
+					DrawRemote();
+				});
+			};
+			Brush ink = Green;
+			noticeSaid = () => T("جارٍ الإرسال… وصل إلى ", "Sending… received by ") + Ltr(noticeNames.Count.ToString()) + T(" جهاز", " computers");
+			F<TextBlock>("NoticeStatus").Foreground = ink;
+			DrawRemote();
+			string error = null;
+			try
+			{
+				await Task.Run(delegate
+				{
+					mine.Run(text, only, Remote.CallPort, 30000);
+				});
+			}
+			catch (Exception ex)
+			{
+				error = ex.Message;
+			}
+			// Answers that are already on their way to this window come first.
+			await win.Dispatcher.BeginInvoke((Action)delegate
+			{
+			}, DispatcherPriority.Background);
+			notice = null;
+			noticeSaid = delegate
+			{
+				if (error != null)
+				{
+					return T("تعذر الإرسال: ", "Could not send: ") + error;
+				}
+				string rest = (refused == 0) ? "" : ("\n" + T("أجهزة لا تقبل التنبيهات من هذا الجهاز: ", "Computers that take no notices from this one: ") + Ltr(refused.ToString()));
+				if (noticeNames.Count == 0)
+				{
+					return T("لم يصل التنبيه إلى أي جهاز. تأكد أن ITCoreAgent يعمل عندهم، وأنك تشغّل IT Core كمسؤول. للأجهزة على شبكة أخرى اكتب رقم IP جهازك في ملف ITCoreAgent.txt عندهم.", "No computer received the notice. Check that ITCoreAgent runs there and that you run IT Core as administrator. For computers on another network, put your IP address in their ITCoreAgent.txt.") + rest;
+				}
+				return T("انتهى الإرسال. وصل إلى ", "Finished. Received by ") + Ltr(noticeNames.Count.ToString()) + T(" جهاز", " computers") + rest;
+			};
+			F<TextBlock>("NoticeStatus").Foreground = (error != null || noticeNames.Count == 0) ? Red : Green;
 			DrawRemote();
 		}
 

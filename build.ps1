@@ -66,3 +66,13 @@ $out = Join-Path $root 'ITCore.exe'
     "$src\*.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 Write-Output "Built $out"
+
+# The small program for users' computers: the shared remote parts and its own file.
+$client = Join-Path $root 'Client'
+$agent = Join-Path $client 'ITCoreAgent.exe'
+New-Item -ItemType Directory -Force $client | Out-Null
+& "$fw\csc.exe" /nologo /target:winexe /optimize+ /codepage:65001 "/out:$agent" "/win32icon:$ico" "/resource:$ico,app.ico" `
+    /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+    "$src\Link.cs" "$src\Call.cs" "$src\Remote.cs" "$src\RemoteScreen.cs" "$src\Admin.cs" "$src\Alert.cs" "$root\agent\Agent.cs"
+if ($LASTEXITCODE -ne 0) { throw 'Agent build failed. Close ITCoreAgent if it is running.' }
+Write-Output "Built $agent"

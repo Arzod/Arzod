@@ -16,9 +16,9 @@ namespace DeviceInfo
 	{
 		private const int IdLength = 16;
 
-		private static readonly byte[] Here = Encoding.ASCII.GetBytes("ITCORE-HERE-2");
+		private static readonly byte[] Here = Encoding.ASCII.GetBytes("ITCORE-HERE-3");
 
-		private static readonly byte[] Come = Encoding.ASCII.GetBytes("ITCORE-COME-2");
+		private static readonly byte[] Come = Encoding.ASCII.GetBytes("ITCORE-COME-3");
 
 		// The computer being helped. Runs until told to stop.
 		public static void Offer(int port, Func<bool> stopped, Func<bool> busy, Func<string> engineer, Action<IPAddress> answered)
@@ -50,7 +50,7 @@ namespace DeviceInfo
 							}
 						}
 					}
-					DateTime next = DateTime.UtcNow.AddMilliseconds(1500.0);
+					DateTime next = DateTime.UtcNow.AddMilliseconds(3000.0);
 					while (!stopped() && DateTime.UtcNow < next)
 					{
 						IPEndPoint from = null;
@@ -74,9 +74,20 @@ namespace DeviceInfo
 		// The engineer's computer. Waits for the wanted computer to call, and for no other.
 		public static TcpClient Wait(IPAddress wanted, int port, int milliseconds, Func<bool> stopped)
 		{
+			TcpClient found = null;
+			Gather(port, milliseconds, () => found != null || stopped(), (IPAddress a) => found == null && a.Equals(wanted), delegate(TcpClient client)
+			{
+				found = client;
+			});
+			return found;
+		}
+
+		// Lets every wanted computer that is heard call this one.
+		public static void Gather(int port, int milliseconds, Func<bool> stopped, Func<IPAddress, bool> wanted, Action<TcpClient> came)
+		{
 			TcpListener listener = new TcpListener(IPAddress.Any, port);
 			listener.Server.ExclusiveAddressUse = true;
-			listener.Start(5);
+			listener.Start(200);
 			try
 			{
 				using (Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
@@ -85,14 +96,17 @@ namespace DeviceInfo
 					DateTime end = DateTime.UtcNow.AddMilliseconds(milliseconds);
 					while (!stopped() && DateTime.UtcNow < end)
 					{
-						if (listener.Pending())
+						while (listener.Pending())
 						{
 							TcpClient client = listener.AcceptTcpClient();
-							if (((IPEndPoint)client.Client.RemoteEndPoint).Address.Equals(wanted))
+							if (wanted(((IPEndPoint)client.Client.RemoteEndPoint).Address))
 							{
-								return client;
+								came(client);
 							}
-							client.Close();
+							else
+							{
+								client.Close();
+							}
 						}
 						EndPoint from = new IPEndPoint(IPAddress.Any, 0);
 						byte[] data = new byte[512];
@@ -103,7 +117,7 @@ namespace DeviceInfo
 								continue;
 							}
 							int length = socket.ReceiveFrom(data, ref from);
-							if (length == Here.Length + IdLength && Starts(data, Here) && ((IPEndPoint)from).Address.Equals(wanted))
+							if (length == Here.Length + IdLength && Starts(data, Here) && wanted(((IPEndPoint)from).Address))
 							{
 								socket.SendTo(Come.Concat(data.Skip(Here.Length).Take(IdLength)).ToArray(), from);
 							}
@@ -119,7 +133,6 @@ namespace DeviceInfo
 			{
 				listener.Stop();
 			}
-			return null;
 		}
 
 		private static IPEndPoint Read(Socket socket, byte[] start, byte[] id)
@@ -148,14 +161,26 @@ namespace DeviceInfo
 			return data.Take(start.Length).SequenceEqual(start);
 		}
 
+		// One address or several.
+		public static List<IPAddress> Split(string addresses)
+		{
+			List<IPAddress> found = new List<IPAddress>();
+			foreach (string one in (addresses ?? "").Split(new char[4] { ',', ';', ' ', '،' }, StringSplitOptions.RemoveEmptyEntries))
+			{
+				IPAddress address;
+				if (Remote.TryAddress(one, out address))
+				{
+					found.Add(address);
+				}
+			}
+			return found;
+		}
+
 		private static List<IPAddress> Targets(string engineer)
 		{
 			List<IPAddress> targets = new List<IPAddress>();
-			IPAddress named;
-			if (Remote.TryAddress(engineer, out named))
-			{
-				targets.Add(named);
-			}
+			targets.AddRange(Split(engineer));
+			int known = targets.Count;
 			try
 			{
 				foreach (NetworkInterface n in NetworkInterface.GetAllNetworkInterfaces())
@@ -176,7 +201,10 @@ namespace DeviceInfo
 			catch (NetworkInformationException)
 			{
 			}
-			targets.Add(IPAddress.Broadcast);
+			if (targets.Count == known)
+			{
+				targets.Add(IPAddress.Broadcast);
+			}
 			return targets.Distinct().ToList();
 		}
 

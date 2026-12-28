@@ -1073,7 +1073,7 @@ namespace DeviceInfo
 
 		private void RestartAsAdmin()
 		{
-			if (installing || toolBusy || cmdBusy || diskBusy || converting || backupBusy || setupBusy || watching || visitor != null || helper != null)
+			if (installing || toolBusy || cmdBusy || diskBusy || converting || backupBusy || setupBusy || watching || visitor != null || helper != null || notice != null)
 			{
 				Tell(T("انتظر حتى تنتهي العملية الحالية.", "Wait for the current operation to finish."));
 				return;
